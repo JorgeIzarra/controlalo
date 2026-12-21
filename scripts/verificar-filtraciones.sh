@@ -6,7 +6,8 @@ cd "$(dirname "$0")/.."
 command -v gitleaks >/dev/null || { echo "ERROR: falta gitleaks." >&2; exit 1; }
 
 echo "== gitleaks (historial)"
-gitleaks git --redact --verbose --no-banner --log-opts=--all .
+# Sin autor ni contenido de la línea: podrían mostrar datos de la lista privada.
+gitleaks git --redact --verbose --no-banner --no-color --log-opts=--all . | sed -E '/^(Finding|Secret|Author|Email):/d'
 
 echo "== build web"
 [ -d app/node_modules ] || (cd app && npm ci --no-audit --no-fund)
