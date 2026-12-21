@@ -12,9 +12,9 @@ description: Use when coordinating Controlalo PRD tasks with Orca workers - star
 | Rol | Agente Orca | Tareas |
 |---|---|---|
 | Líder (tú) | Opus | Specs, push, PR, merge, `docs/decisiones.md` |
-| Programador C# y app | `claude --model sonnet` | T1, T3, T4, T6, T7, T8, T11 |
-| Programador acotado | `opencode` | T2 (lector JS), T5 (Bicep) |
-| Revisor | `claude --model opus`, un worker nuevo por PR | Nunca el autor de la tarea |
+| Programador C# y app | `claude --model claude-sonnet-5-6` | T1, T3, T4, T6, T7, T8, T11 |
+| Programador acotado | `opencode --model opencode/big-pickle` | T2 (lector JS), T5 (Bicep) |
+| Revisor | `claude --model claude-opus-5-6`, un worker nuevo por PR | Nunca el autor de la tarea |
 
 Como máximo 4 workers a la vez. Oleadas del PRD (13.2): T1 → T2, T3, T5, T6 → T4, T7 → T8, T11 → T9 → T10.
 
