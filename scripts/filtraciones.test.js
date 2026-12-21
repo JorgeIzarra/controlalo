@@ -103,6 +103,22 @@ test('build web: acentos escapados por el minificador', (t) => {
   }
 });
 
+test('build web: patrón pegado a un salto o tabulación escapados', (t) => {
+  for (const escape of ['\\n', '\\r', '\\t']) {
+    const r = repo(t);
+    r.escribir('app/dist/a.js', `var n="hola${escape}${NOMBRE}";\n`);
+    assert.equal(r.correr().codigo, 1, escape);
+  }
+});
+
+test('la línea original también se revisa: una ruta de Windows no pierde su primera letra', (t) => {
+  const r = repo(t);
+  fs.writeFileSync(r.lista, 'nombreinventado\n');
+  r.escribir('nota.txt', 'C:\\Users\\nombreinventado\n');
+  r.commit();
+  assert.equal(r.correr().codigo, 1);
+});
+
 test('permitidas: el hash silencia el hallazgo, pero el resto de cada línea se revisa', (t) => {
   const r = repo(t);
   r.escribir('pago.txt', `${numero}\n`);
@@ -137,11 +153,7 @@ test('CI=true omite solo la lista privada', (t) => {
   assert.equal(r.correr({ CI: 'true' }).codigo, 1);
 });
 
-test('verificar-filtraciones.sh: gitleaks no muestra el nombre del archivo', (t) => {
-  const r = repo(t);
-  const secreto = 'ghp_' + randomBytes(48).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 36);
-  r.escribir(`${NOMBRE}.js`, `const token = "${secreto}";\n`);
-  r.commit();
+function correrSh(r) {
   for (const f of ['filtraciones.js', 'verificar-filtraciones.sh']) {
     r.escribir(`scripts/${f}`, fs.readFileSync(path.join(CARPETA_SCRIPTS, f), 'utf8'));
   }
@@ -150,7 +162,21 @@ test('verificar-filtraciones.sh: gitleaks no muestra el nombre del archivo', (t)
   r.escribir('bin/npx', '#!/usr/bin/env bash\nmkdir -p dist && echo ok > dist/index.html\n');
   fs.chmodSync(path.join(r.dir, 'bin/npx'), 0o755);
   const PATH = `${path.join(r.dir, 'bin')}${path.delimiter}${process.env.PATH}`;
-  const { codigo, salida } = r.correr({ PATH }, 'bash', ['scripts/verificar-filtraciones.sh']);
+  return r.correr({ PATH }, 'bash', ['scripts/verificar-filtraciones.sh']);
+}
+
+test('verificar-filtraciones.sh: un repo limpio recorre todo el script y pasa', (t) => {
+  const { codigo, salida } = correrSh(repo(t));
+  assert.equal(codigo, 0, salida);
+  assert.match(salida, /Sin filtraciones\./);
+});
+
+test('verificar-filtraciones.sh: gitleaks no muestra el nombre del archivo', (t) => {
+  const r = repo(t);
+  const secreto = 'ghp_' + randomBytes(48).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 36);
+  r.escribir(`${NOMBRE}.js`, `const token = "${secreto}";\n`);
+  r.commit();
+  const { codigo, salida } = correrSh(r);
   assert.notEqual(codigo, 0);
   assert.match(salida, /RuleID: +github-pat/);
   assert.match(salida, /Commit: +[0-9a-f]{40}/);

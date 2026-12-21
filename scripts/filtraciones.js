@@ -71,16 +71,17 @@ function leerPatrones(texto) {
     .map(compilar);
 }
 
-// El minificador escribe los acentos como \xNN o \uNNNN.
+// El minificador escribe los acentos como \xNN o \uNNNN, y los saltos como \n.
 const decodificar = (linea) =>
-  linea.replace(/\\x([0-9a-fA-F]{2})|\\u([0-9a-fA-F]{4})/g, (_, x, u) => String.fromCharCode(parseInt(x ?? u, 16)));
+  linea.replace(/\\x([0-9a-fA-F]{2})|\\u([0-9a-fA-F]{4})/g, (_, x, u) => String.fromCharCode(parseInt(x ?? u, 16))).replace(/\\[nrt]/g, ' ');
 
 function reglas(linea, patrones, numeros = NUMEROS) {
   const halladas = [];
-  const texto = decodificar(linea).normalize('NFC');
-  if (patrones.some((p) => p.test(texto))) halladas.push('lista privada');
-  if (hayTarjeta(texto, numeros)) halladas.push('número de tarjeta (Luhn)');
-  if (PREFIJOS.test(texto)) halladas.push('clave con prefijo conocido');
+  // Original y decodificada: en "C:\Users\nombre", decodificar se comería la "n".
+  const textos = [linea, decodificar(linea)].map((t) => t.normalize('NFC'));
+  if (textos.some((t) => patrones.some((p) => p.test(t)))) halladas.push('lista privada');
+  if (textos.some((t) => hayTarjeta(t, numeros))) halladas.push('número de tarjeta (Luhn)');
+  if (textos.some((t) => PREFIJOS.test(t))) halladas.push('clave con prefijo conocido');
   return halladas;
 }
 
