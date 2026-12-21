@@ -1,0 +1,135 @@
+// Formas de las respuestas derivadas de PRD 8.4, 9.3 y 9.4 (camelCase). La API (T4) debe coincidir.
+export type TipoMovimiento = 'Gasto' | 'Excluido';
+export type TipoCoincidencia = 'Exacto' | 'Contiene';
+export type AccionRegla = 'Categoria' | 'Excluir';
+
+export interface Cuenta {
+  sub: string;
+}
+
+export interface ResumenCategoria {
+  categoriaId: number;
+  nombre: string;
+  icono: string;
+  gastado: number;
+  limite: number | null;
+  porcentajeUsado: number | null;
+}
+
+export interface Alerta {
+  nivel: 80 | 100;
+  /** null = presupuesto global */
+  categoriaId: number | null;
+}
+
+export interface Resumen {
+  mes: string;
+  presupuesto: number | null;
+  gastado: number;
+  restante: number | null;
+  porcentajeUsado: number | null;
+  promedioDiario: number;
+  proyeccion: number | null;
+  categorias: ResumenCategoria[];
+  alertas: Alerta[];
+  porRevisar: number;
+  avisosNoLeidos: number;
+}
+
+export interface Movimiento {
+  id: number;
+  fuente: 'bac' | 'manual';
+  fechaUtc: string;
+  comercio: string;
+  monto: number;
+  moneda: string;
+  ultimos4: string | null;
+  tipoCompra: string | null;
+  estadoBanco: string | null;
+  textoFechaBanco: string | null;
+  tipo: TipoMovimiento;
+  motivoExclusion: string | null;
+  categoriaId: number | null;
+  clasificacionManual: boolean;
+  porRevisar: boolean;
+  nota: string | null;
+}
+
+export interface FiltroMovimientos {
+  mes?: string;
+  categoriaId?: number;
+  tipo?: TipoMovimiento;
+  q?: string;
+  pagina?: number;
+  tamano?: number;
+}
+
+export interface Pagina<T> {
+  elementos: T[];
+  total: number;
+  pagina: number;
+  tamano: number;
+}
+
+export interface MovimientoNuevo {
+  fechaUtc: string;
+  monto: number;
+  comercio: string;
+  categoriaId?: number;
+  nota?: string;
+}
+
+export interface CambioMovimiento {
+  // Solo manuales (RF-07).
+  fechaUtc?: string;
+  monto?: number;
+  comercio?: string;
+  categoriaId?: number;
+  tipo?: TipoMovimiento;
+  nota?: string | null;
+  aplicarAlComercio?: boolean;
+}
+
+export interface CambioLote {
+  ids: number[];
+  categoriaId?: number;
+  tipo?: TipoMovimiento;
+}
+
+export interface Categoria {
+  id: number;
+  nombre: string;
+  icono: string;
+  orden: number;
+  activa: boolean;
+}
+
+export type CategoriaNueva = Pick<Categoria, 'nombre' | 'icono' | 'orden'>;
+
+export interface Presupuesto {
+  /** null = global */
+  categoriaId: number | null;
+  /** null = sin límite */
+  montoMensual: number | null;
+  /** AAAA-MM */
+  vigenteDesde: string;
+}
+
+export interface Regla {
+  id: number;
+  patron: string;
+  tipoCoincidencia: TipoCoincidencia;
+  accion: AccionRegla;
+  categoriaId: number | null;
+  motivoExclusion: string | null;
+}
+
+export type ReglaNueva = Omit<Regla, 'id'> & { aplicarAExistentes?: boolean };
+
+export interface Aviso {
+  id: number;
+  fechaUtc: string;
+  asunto: string;
+  motivo: 'FormatoDesconocido' | 'Rechazado';
+  resuelto: boolean;
+}
