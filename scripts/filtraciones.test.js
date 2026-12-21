@@ -1,6 +1,11 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync, spawnSync } = require('node:child_process');
+const { randomBytes } = require('node:crypto');
 const { leerPatrones, reglas } = require('./filtraciones.js');
 
 // Los valores se arman por partes para que este archivo no se detecte a sí mismo.
@@ -19,14 +24,135 @@ test('Luhn y marcas de tiempo', () => {
   assert.equal(reglas('1700000' + '000009', []).length, 0); // pasa Luhn, pero es una marca de tiempo
 });
 
-test('los decimales no son tarjetas', () => {
-  const n = tarjeta.join('');
-  assert.equal(reglas('t<.' + n, []).length, 0);
-  assert.equal(reglas('x=0.' + n, []).length, 0);
-  assert.equal(reglas('No.' + n, []).length, 1);
-});
-
 test('prefijos de claves', () => {
   assert.equal(reglas('ghp_' + 'a1B2'.repeat(9), []).length, 1);
   assert.equal(reglas('task-de-ejemplo', []).length, 0);
+});
+
+// ---- Pruebas de punta a punta: el script completo sobre un repo temporal inventado. ----
+
+// Sin variables GIT_*: dentro de un hook, GIT_DIR apuntaría al repo real.
+const limpio = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GIT_|CI$)/i.test(k)));
+const NOMBRE = 'Jos\u00e9 Inventado';
+const CARPETA_SCRIPTS = __dirname;
+
+function repo(t) {
+  const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'filtraciones-'));
+  t.after(() => fs.rmSync(raiz, { recursive: true, force: true }));
+  const dir = path.join(raiz, 'repo');
+  const lista = path.join(raiz, 'patrones.txt');
+  const vacio = path.join(raiz, 'gitconfig');
+  fs.writeFileSync(lista, `${NOMBRE}\n`);
+  fs.writeFileSync(vacio, '');
+  const env = { ...limpio, CONTROLALO_PATRONES: lista, GIT_CONFIG_GLOBAL: vacio, GIT_CONFIG_NOSYSTEM: '1' };
+  const escribir = (archivo, texto) => {
+    fs.mkdirSync(path.dirname(path.join(dir, archivo)), { recursive: true });
+    fs.writeFileSync(path.join(dir, archivo), texto);
+  };
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=p', '-c', 'user.email=p@example.com', ...args], { cwd: dir, env, stdio: 'pipe' });
+  const commit = () => {
+    git('add', '-A', '--', '.', ':!scripts/filtraciones.js', ':!scripts/verificar-filtraciones.sh', ':!app', ':!falso', ':!bin');
+    git('commit', '-qm', 'prueba', '--allow-empty');
+  };
+  const correr = (mas = {}, comando = process.execPath, args = [path.join(CARPETA_SCRIPTS, 'filtraciones.js')]) => {
+    const r = spawnSync(comando, args, { cwd: dir, env: { ...env, ...mas }, encoding: 'utf8' });
+    return { codigo: r.status, salida: r.stdout + r.stderr };
+  };
+  escribir('app/dist/index.html', '<p>hola</p>\n');
+  git('init', '-q');
+  commit();
+  return { dir, lista, escribir, git, commit, correr };
+}
+
+const numero = tarjeta.join('');
+const clave = 'ghp_' + 'a1B2'.repeat(9);
+
+test('repo limpio pasa', (t) => {
+  assert.equal(repo(t).correr().codigo, 0);
+});
+
+test('nombres de archivo: se detectan y salen tapados', (t) => {
+  const r = repo(t);
+  for (const nombre of [numero, clave, NOMBRE.normalize('NFD')]) r.escribir(`datos/${nombre}.txt`, 'x\n');
+  r.commit();
+  const { codigo, salida } = r.correr();
+  assert.equal(codigo, 1);
+  assert.match(salida, /datos\/\*\*\* \(nombre del archivo\)/);
+  for (const valor of [numero, clave, 'Inventado']) assert.ok(!salida.includes(valor), `salió en claro: ${valor.slice(0, 4)}`);
+});
+
+test('historial: algo añadido y retirado se detecta', (t) => {
+  const r = repo(t);
+  r.escribir('nota.txt', `${NOMBRE}\n`);
+  r.commit();
+  r.git('rm', '-q', 'nota.txt');
+  r.commit();
+  const { codigo, salida } = r.correr();
+  assert.equal(codigo, 1);
+  assert.match(salida, /commit [0-9a-f]{8} nota\.txt {2}\[lista privada\]/);
+});
+
+test('build web: acentos escapados por el minificador', (t) => {
+  for (const escape of ['\\xe9', '\\u00e9', '\\u00E9']) {
+    const r = repo(t);
+    r.escribir('app/dist/a.js', `var n="Jos${escape} Inventado";\n`);
+    const { codigo, salida } = r.correr();
+    assert.equal(codigo, 1, escape);
+    assert.match(salida, /app\/dist\/a\.js:1 {2}\[lista privada\]/);
+  }
+});
+
+test('permitidas: el hash silencia el hallazgo, pero el resto de cada línea se revisa', (t) => {
+  const r = repo(t);
+  r.escribir('pago.txt', `${numero}\n`);
+  r.commit();
+  const hash = r.correr().salida.match(/pago\.txt:1 .* ([0-9a-f]{64})/)[1];
+  r.escribir('scripts/filtraciones-permitidas.txt', `pago.txt ${hash}\n`);
+  r.commit();
+  assert.equal(r.correr().codigo, 0);
+
+  r.escribir('scripts/filtraciones-permitidas.txt', `pago.txt ${hash}\n${NOMBRE} ${'0'.repeat(64)}\n`);
+  const { codigo, salida } = r.correr();
+  assert.equal(codigo, 1);
+  assert.match(salida, /filtraciones-permitidas\.txt:2 {2}\[lista privada\]/);
+});
+
+test('decimales: solo se ignoran en el build web', (t) => {
+  const r = repo(t);
+  r.escribir('app/dist/a.js', `t<.${numero}\n`);
+  assert.equal(r.correr().codigo, 0);
+  r.escribir('nota.txt', `t<.${numero}\n`);
+  r.commit();
+  assert.equal(r.correr().codigo, 1);
+});
+
+test('CI=true omite solo la lista privada', (t) => {
+  const r = repo(t);
+  fs.rmSync(r.lista);
+  assert.equal(r.correr().codigo, 1);
+  assert.equal(r.correr({ CI: 'true' }).codigo, 0);
+  r.escribir('pago.txt', `${numero}\n`);
+  r.commit();
+  assert.equal(r.correr({ CI: 'true' }).codigo, 1);
+});
+
+test('verificar-filtraciones.sh: gitleaks no muestra el nombre del archivo', (t) => {
+  const r = repo(t);
+  const secreto = 'ghp_' + randomBytes(48).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 36);
+  r.escribir(`${NOMBRE}.js`, `const token = "${secreto}";\n`);
+  r.commit();
+  for (const f of ['filtraciones.js', 'verificar-filtraciones.sh']) {
+    r.escribir(`scripts/${f}`, fs.readFileSync(path.join(CARPETA_SCRIPTS, f), 'utf8'));
+  }
+  // Build web simulado: un npx falso que solo crea dist/.
+  r.escribir('app/node_modules/.keep', '');
+  r.escribir('bin/npx', '#!/usr/bin/env bash\nmkdir -p dist && echo ok > dist/index.html\n');
+  fs.chmodSync(path.join(r.dir, 'bin/npx'), 0o755);
+  const PATH = `${path.join(r.dir, 'bin')}${path.delimiter}${process.env.PATH}`;
+  const { codigo, salida } = r.correr({ PATH }, 'bash', ['scripts/verificar-filtraciones.sh']);
+  assert.notEqual(codigo, 0);
+  assert.match(salida, /RuleID: +github-pat/);
+  assert.match(salida, /Commit: +[0-9a-f]{40}/);
+  assert.ok(!salida.includes('Inventado') && !salida.includes(secreto));
 });

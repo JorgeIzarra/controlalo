@@ -29,9 +29,10 @@ const PREFIJOS = new RegExp(
     ')',
 );
 
-// 13 a 19 dígitos seguidos, o escritos en grupos como en una tarjeta. Se ignora la
-// parte decimal ("0.36363..." o ".36363..." en código minificado), no "No.4111...".
-const NUMEROS = /(?<!\d)(?<!(?<![A-Za-z])\.)(?:\d{4}([ -])\d{4}\1\d{4}\1\d{1,7}|\d{4}([ -])\d{6}\2\d{5}|\d{13,19})(?!\d)/g;
+// 13 a 19 dígitos seguidos, o escritos en grupos como en una tarjeta.
+const NUMEROS = /(?<!\d)(?:\d{4}([ -])\d{4}\1\d{4}\1\d{1,7}|\d{4}([ -])\d{6}\2\d{5}|\d{13,19})(?!\d)/g;
+// En el build web además se ignora la parte decimal (".36363..." del código minificado), no "No.4111...".
+const NUMEROS_DIST = new RegExp('(?<!(?<![A-Za-z])\\.)' + NUMEROS.source, 'g');
 
 function luhn(numero) {
   let suma = 0;
@@ -43,8 +44,8 @@ function luhn(numero) {
   return suma % 10 === 0;
 }
 
-function hayTarjeta(linea) {
-  for (const [texto] of linea.matchAll(NUMEROS)) {
+function hayTarjeta(linea, numeros) {
+  for (const [texto] of linea.matchAll(numeros)) {
     const n = texto.replace(/[ -]/g, '');
     // 13 dígitos que empiezan en 1 = marca de tiempo en milisegundos; solo ceros = relleno.
     if (n.length < 13 || n.length > 19 || /^1\d{12}$/.test(n) || /^0+$/.test(n)) continue;
@@ -70,13 +71,27 @@ function leerPatrones(texto) {
     .map(compilar);
 }
 
-function reglas(linea, patrones) {
+// El minificador escribe los acentos como \xNN o \uNNNN.
+const decodificar = (linea) =>
+  linea.replace(/\\x([0-9a-fA-F]{2})|\\u([0-9a-fA-F]{4})/g, (_, x, u) => String.fromCharCode(parseInt(x ?? u, 16)));
+
+function reglas(linea, patrones, numeros = NUMEROS) {
   const halladas = [];
-  const texto = linea.normalize('NFC');
+  const texto = decodificar(linea).normalize('NFC');
   if (patrones.some((p) => p.test(texto))) halladas.push('lista privada');
-  if (hayTarjeta(linea)) halladas.push('número de tarjeta (Luhn)');
-  if (PREFIJOS.test(linea)) halladas.push('clave con prefijo conocido');
+  if (hayTarjeta(texto, numeros)) halladas.push('número de tarjeta (Luhn)');
+  if (PREFIJOS.test(texto)) halladas.push('clave con prefijo conocido');
   return halladas;
+}
+
+// La ruta también puede contener un valor: se tapa entero cada tramo que dispare una regla.
+function tapar(ruta, patrones) {
+  const tapada = ruta
+    .normalize('NFC')
+    .split('/')
+    .map((tramo) => (reglas(tramo, patrones).length ? '***' : tramo))
+    .join('/');
+  return reglas(tapada, patrones).length ? '***' : tapada;
 }
 
 const hash = (linea) => createHash('sha256').update(linea).digest('hex');
@@ -107,12 +122,12 @@ function main() {
   );
   const hallazgos = new Map();
   const revisar = (archivo, linea, donde) => {
-    if (archivo === PERMITIDAS && /^\S.* [0-9a-f]{64}$/.test(linea)) return;
-    for (const regla of reglas(linea, patrones)) {
+    // En las permitidas el hash final no se revisa (sus dígitos darían falsas alarmas); el resto sí.
+    const texto = archivo === PERMITIDAS ? linea.replace(/ [0-9a-f]{64}$/, '') : linea;
+    for (const regla of reglas(texto, patrones, archivo.startsWith('app/dist/') ? NUMEROS_DIST : NUMEROS)) {
       const clave = `${archivo} ${hash(linea)}`;
       if (permitidas.has(clave)) continue;
-      // La ruta también puede contener un patrón: se tapa antes de imprimirla.
-      const visible = patrones.reduce((a, p) => a.replace(new RegExp(p, 'giu'), '***'), archivo);
+      const visible = tapar(archivo, patrones);
       const id = `${clave} ${regla}`;
       if (!hallazgos.has(id)) hallazgos.set(id, `  ${donde(visible)}  [${regla}]  ${hash(linea)}`);
     }
