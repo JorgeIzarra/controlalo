@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Controlalo.Api/Controlalo.Api.csproj" />
+    <Project Path="src/Controlalo.Core/Controlalo.Core.csproj" />
+    <Project Path="src/Controlalo.Mcp/Controlalo.Mcp.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Controlalo.Tests/Controlalo.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Estado actual
 
-El repo solo contiene `PRD.md` (la especificación completa de la v1, en español). Todavía no hay código: la estructura, los comandos y las rutas de abajo son **lo que el PRD planifica**. La tarea T1 crea el esqueleto y mueve el PRD a `docs/PRD.md`. Cuando el código exista, actualiza este archivo con los comandos reales. Ante cualquier duda, el PRD manda; cita sus secciones (p. ej. "9.6", "RF-14").
+El repo tiene el esqueleto (T1): proyectos vacíos que compilan, verificaciones, hooks y CI. La especificación completa de la v1 es `docs/PRD.md` (en español). Lo que la sección "Estructura planificada" describe dentro de cada carpeta lo construyen las tareas T2 a T11. Ante cualquier duda, el PRD manda; cita sus secciones (p. ej. "9.6", "RF-14").
 
 La interfaz, los nombres del dominio (`Movimientos`, `Reglas`, `PorRevisar`...) y los textos para el usuario están en español. Mantén ese idioma.
 
@@ -30,16 +30,17 @@ Estructura planificada (PRD 9.2):
 - `infra/main.bicep`: todos los recursos de Azure.
 - `scripts/check.sh`, `scripts/verificar-filtraciones.sh`, `.githooks/pre-push`.
 
-## Comandos (planificados)
+## Comandos
+
+En Git Bash (Windows) o Ubuntu, desde la raíz. Hacen falta .NET SDK 10, Node 22 y gitleaks.
 
 - Todo lo que corre CI localmente: `scripts/check.sh` (instala lo que falte con `npm ci` / `dotnet restore`). Es el criterio de terminado de cualquier tarea.
-- Activar el hook: `git config core.hooksPath .githooks`
+- Activar los hooks (`pre-push` y `commit-msg`): `git config core.hooksPath .githooks`
 - Lector: `cd lector && node --test` (una sola prueba: `node --test --test-name-pattern "<nombre>"`)
-- Backend: `dotnet build`; pruebas unitarias `dotnet test --filter "Category!=Integration"`; una sola: `dotnet test --filter "FullyQualifiedName~<Nombre>"`. Las de integración necesitan SQL Server en Docker.
-- API local: `func start` (con `local.settings.json` copiado de `local.settings.example.json`).
-- App: `npx tsc --noEmit`, ESLint, `npx jest` (`jest-expo`); build web `npx expo export -p web`.
-- Infra: `az bicep build --file infra/main.bicep` (nunca desplegar).
-- Filtraciones: `scripts/verificar-filtraciones.sh`.
+- Backend: `dotnet build backend/Controlalo.slnx`; pruebas unitarias `dotnet test backend/Controlalo.slnx --filter "Category!=Integration"`; una sola: `dotnet test backend/Controlalo.slnx --filter "FullyQualifiedName~<Nombre>"`. Las de integración (`Category=Integration`) necesitan SQL Server en Docker.
+- App (dentro de `app/`): `npx tsc --noEmit`, `npx eslint .`, `npx jest`, `npx expo start`; build web `npx expo export -p web`.
+- Filtraciones: `scripts/verificar-filtraciones.sh`; falsas alarmas revisadas en `scripts/filtraciones-permitidas.txt`. Pruebas del verificador: `node --test scripts/filtraciones.test.js`.
+- Todavía sin archivos (planificados): API local con `func start` y `local.settings.json` copiado de `local.settings.example.json` (T4); `az bicep build --file infra/main.bicep`, nunca desplegar (T5).
 
 ## Reglas que exigen leer varias partes del PRD
 

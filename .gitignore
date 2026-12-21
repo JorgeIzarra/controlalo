@@ -1,0 +1,34 @@
+# Secretos y configuración local (PRD 10.6)
+.env*
+local.settings.json
+*.parameters.json
+!*.example.json
+.clasp.json
+
+# Datos exportados y binarios de la app
+exportaciones/
+*.csv
+*.apk
+*.aab
+
+# Dependencias y carpetas de build
+node_modules/
+bin/
+obj/
+dist/
+.expo/
+web-build/
+expo-env.d.ts
+/app/android/
+/app/ios/
+TestResults/
+coverage/
+
+# Firmas y certificados
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem
+*.tsbuildinfo

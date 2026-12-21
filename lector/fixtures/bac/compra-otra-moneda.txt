@@ -1,0 +1,32 @@
+ Logo BAC Credomatic
+Estimado/a: NOMBRE APELLIDO EJEMPLO
+
+Se acaba de realizar una compra con tu tarjeta MASTERCARD terminada en
+1234
+
+Detalles del movimiento:
+
+Comercio
+
+Monto
+
+TIENDA EXTERIOR EJEMPLO
+
+EUR 15.00
+
+Fecha y hora
+
+2026/03/20-12:00:00
+
+Tipo de compra
+
+Estado
+
+Internet
+
+Aprobada
+
+Para más información sobre como validar los movimientos de sus
+cuentas y tarjetas, le recomendamos visitar nuestro Centro de Ayuda:
+[...]
+TODOS LOS DERECHOS RESERVADOS. 2026 © BAC INTERNATIONAL BANK

@@ -1,0 +1,7 @@
+{
+  "name": "controlalo-lector",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}

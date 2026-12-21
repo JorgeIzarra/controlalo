@@ -1,0 +1,11 @@
+# Formato de la lista privada. Copia este archivo FUERA del repo, a
+# ~/.controlalo/patrones.txt (o a la ruta de CONTROLALO_PATRONES).
+# Un patrón por línea, texto literal (no expresiones regulares).
+# Las líneas vacías y las que empiezan con # se ignoran.
+# Coincide como palabra completa y sin distinguir mayúsculas; un patrón de solo
+# dígitos solo coincide si no está pegado a otros dígitos.
+# Todos los valores de abajo son inventados: cámbialos por los tuyos.
+Nombre Apellido Inventado
+persona.inventada@example.com
+0000
+dominio-inventado.example

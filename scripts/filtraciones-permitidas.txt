@@ -1,0 +1,2 @@
+# Falsas alarmas ya revisadas: "<archivo> <hash de la línea>", una por línea.
+# El hash lo imprime scripts/verificar-filtraciones.sh. Nunca escribas el valor hallado.

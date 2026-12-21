@@ -1,0 +1,45 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      sql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: Solo_para_CI_1
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Solo_para_CI_1 -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # gitleaks y la verificación revisan todo el historial
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Instalar gitleaks
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz |
+            sudo tar -xz -C /usr/local/bin gitleaks
+      - name: check.sh (pruebas, build y filtraciones; con CI=true se omite la lista privada)
+        run: scripts/check.sh
+      - name: Pruebas de integración
+        env:
+          SQL_CONNECTION: Server=localhost,1433;User Id=sa;Password=Solo_para_CI_1;TrustServerCertificate=True
+        run: dotnet test backend/Controlalo.slnx --filter "Category=Integration"
+      - name: Bicep
+        if: hashFiles('infra/main.bicep') != ''
+        run: az bicep build --file infra/main.bicep --stdout > /dev/null
