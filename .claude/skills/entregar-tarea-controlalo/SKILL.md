@@ -1,0 +1,49 @@
+---
+name: entregar-tarea-controlalo
+description: Use when a worker agent is assigned one of the Controlalo PRD tasks (T1–T11) or a fix for one, before writing code and again before reporting the task as done.
+---
+
+# Entregar una tarea de Controlalo
+
+## Principio
+
+Una tarea está terminada solo si su evidencia del PRD (sección 13.2) existe, `scripts/check.sh` está en verde y el diff toca solo tus rutas. Si no se cumplen las tres, la tarea no está terminada.
+
+## Antes de escribir código
+
+1. Lee `CLAUDE.md` y, en el PRD (`docs/PRD.md` o `PRD.md`), las secciones que cita tu tarea.
+2. Anota tus **rutas permitidas** (las de la tarea). Si necesitas tocar otra, pregúntalo al coordinador con `ask` y espera la respuesta.
+3. Si la tarea tiene un punto **Verificar** o una prueba técnica (T2, T5, T6, T11), resuélvelo primero y repórtalo con `ask` cuando la tarea lo pida.
+4. Escribe primero las pruebas de la lógica nueva, con datos **inventados**.
+
+## Commits
+
+- Trabaja en tu worktree, en la rama que te dieron. **No hagas `push`** ni abras PR: eso lo hace el coordinador.
+- Mensajes en español, en modo imperativo, con el formato `T<n>: <qué>`.
+- **Sin atribución:** ni `Co-Authored-By`, ni "Generated with", ni menciones a agentes o herramientas, en commits, código o documentos.
+- Usa la identidad de git del repo, sin cambiarla. Comprueba que `git log -1 --format=%ae` termine en `@users.noreply.github.com`.
+
+## Antes de reportar
+
+```
+scripts/check.sh            # completo, sin saltar pasos
+git diff --stat main...HEAD # solo tus rutas
+git status                  # limpio
+```
+
+Si `check.sh` falla por algo ajeno a tu tarea (por ejemplo, falta una herramienta en la máquina), repórtalo como bloqueo. No lo desactives, no lo saltes y no lo "arregles" fuera de tus rutas.
+
+## Reporte (`worker_done`)
+
+1. **Entregado:** archivos y funciones principales.
+2. **Evidencia:** la que pide el PRD para tu tarea, más el final de la salida de `scripts/check.sh`.
+3. **Decisiones:** lo que elegiste donde el PRD no decidía, con una línea de motivo cada una (el coordinador las pasa a `docs/decisiones.md`).
+4. **Dudas abiertas y bloqueos.**
+
+## Señales de alarma: detente
+
+- "Uso un correo o monto real para que la prueba sea realista": invéntalo.
+- "Desactivo esta verificación porque falla en mi máquina": repórtalo como bloqueo.
+- "Ya que estoy, mejoro este archivo de otra tarea": pídelo al coordinador.
+- "Leo `~/.controlalo/patrones.txt` para ver qué busca": está prohibido; solo ejecutas la verificación.
+- "Las pruebas pasan, así que la evidencia sobra": la evidencia es lo que se revisa.
