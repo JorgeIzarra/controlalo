@@ -1,0 +1,73 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactElement } from 'react';
+import { Button, Chip, PaperProvider, TextInput } from 'react-native-paper';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+
+import Movimientos from '../../app/(tabs)/movimientos';
+import { api } from '../api';
+import { ErrorApi } from '../api/cliente';
+import type { Movimiento } from '../api/tipos';
+import { FormularioMovimiento } from '../componentes/FormularioMovimiento';
+
+jest.mock('../api', () => ({ api: { editarMovimiento: jest.fn(async () => ({})), movimientos: jest.fn(), categorias: jest.fn(async () => []) } }));
+jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => () => null);
+jest.mock('expo-router', () => ({ router: { setParams: jest.fn() }, useFocusEffect: () => {}, useLocalSearchParams: () => ({}) }));
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual('react-native-safe-area-context'),
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+const banco: Movimiento = {
+  id: 7, fuente: 'bac', fechaUtc: '2026-03-10T17:00:00Z', comercio: 'TIENDA INVENTADA PENDING', monto: 3, moneda: 'USD',
+  ultimos4: '0000', tipoCompra: 'Internet', estadoBanco: 'Aprobada', textoFechaBanco: null, tipo: 'Gasto', categoriaId: 10,
+  motivoExclusion: null, clasificacionManual: false, porRevisar: true, nota: null,
+};
+
+// Paper no resuelve su librería de iconos bajo Jest y lo avisa en cada render.
+jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+let pantalla: ReactTestRenderer;
+const esperar = () => act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+const boton = (texto: string) => pantalla.root.findAllByType(Button).find((b) => b.props.children === texto);
+const pulsar = async (texto: string) => {
+  await act(async () => boton(texto)!.props.onPress());
+  await esperar();
+};
+
+async function montar(elemento: ReactElement) {
+  const consultas = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  await act(async () => {
+    pantalla = create(
+      <QueryClientProvider client={consultas}>
+        <PaperProvider>{elemento}</PaperProvider>
+      </QueryClientProvider>,
+    );
+  });
+  await esperar();
+}
+
+afterEach(() => act(() => pantalla.unmount()));
+
+test('"Confirmar gasto" envía en el mismo PATCH lo que se acaba de cambiar', async () => {
+  const categorias = [{ id: 1, nombre: 'Comida', icono: 'food', orden: 1, activa: true }];
+  await montar(<FormularioMovimiento movimiento={banco} categorias={categorias} alCerrar={() => {}} />);
+  await act(async () => pantalla.root.findAllByType(Chip)[0].props.onPress());
+  await act(async () => pantalla.root.findAllByType(TextInput).find((t) => t.props.label === 'Nota')!.props.onChangeText('nota inventada'));
+  await pulsar('Confirmar gasto');
+  expect(api.editarMovimiento).toHaveBeenCalledWith(7, { categoriaId: 1, nota: 'nota inventada', tipo: 'Gasto' });
+});
+
+test('si falla la página 2, el botón del pie reintenta', async () => {
+  const movimientos = jest.mocked(api.movimientos);
+  const pagina = (n: number) => ({ elementos: [{ ...banco, id: n }], total: 60, pagina: n, tamano: 50 });
+  let fallos = 1;
+  movimientos.mockImplementation(async ({ pagina: n = 1 } = {}) => {
+    if (n === 2 && fallos-- > 0) throw new ErrorApi(400, 'Fallo de ejemplo.');
+    return pagina(n);
+  });
+  await montar(<Movimientos />);
+  await pulsar('Cargar más');
+  await pulsar('Reintentar');
+  expect(movimientos.mock.calls.map(([f]) => f?.pagina)).toEqual([1, 2, 2]);
+  expect(boton('Reintentar')).toBeUndefined();
+});

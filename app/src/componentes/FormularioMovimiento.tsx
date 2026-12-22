@@ -28,7 +28,8 @@ export function FormularioMovimiento({ movimiento: m, categorias, alCerrar }: { 
   const cambioCategoria = !!m && categoriaId !== null && categoriaId !== m.categoriaId;
   const otraMoneda = !!m && m.moneda !== 'USD';
 
-  function enviar() {
+  /** `resolver` viene de los botones de "por revisar": se envía junto con lo demás que se cambió. */
+  function enviar(resolver?: TipoMovimiento) {
     const valor = manual ? parsearMonto(monto) : m.monto;
     const falta =
       valor === null ? 'Escribe un monto mayor que 0, con 2 decimales como máximo.'
@@ -43,13 +44,12 @@ export function FormularioMovimiento({ movimiento: m, categorias, alCerrar }: { 
       );
       return;
     }
-    const cambios = cambiosDe(m, { monto: valor, comercio, dia, categoriaId, tipo, nota, aplicarAlComercio: aplicar });
-    if (cambios) guardar(() => api.editarMovimiento(m.id, cambios));
+    const cambios = cambiosDe(m, { monto: valor, comercio, dia, categoriaId, tipo: resolver ?? tipo, nota, aplicarAlComercio: aplicar });
+    // Un PATCH con tipo, aunque sea el mismo, quita la marca "por revisar" (D-13).
+    const envio = resolver ? { ...cambios, tipo: resolver } : cambios;
+    if (envio) guardar(() => api.editarMovimiento(m.id, envio));
     else alCerrar();
   }
-
-  // Un PATCH con tipo, aunque sea el mismo, quita la marca "por revisar" (D-13).
-  const resolver = (nuevo: TipoMovimiento) => m && guardar(() => api.editarMovimiento(m.id, { tipo: nuevo }));
 
   return (
     <Hoja titulo={!m ? 'Agregar gasto' : manual ? 'Editar gasto' : 'Movimiento del banco'} ocupado={ocupado} alCerrar={alCerrar}>
@@ -59,11 +59,11 @@ export function FormularioMovimiento({ movimiento: m, categorias, alCerrar }: { 
             Por revisar. {m.tipo === 'Gasto' ? 'Cuenta como gasto hasta que lo confirmes o lo excluyas.' : 'No está contando en tus totales.'}
           </Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button mode="contained" disabled={ocupado} onPress={() => resolver(m.tipo)}>
+            <Button mode="contained" disabled={ocupado} onPress={() => enviar(m.tipo)}>
               {m.tipo === 'Gasto' ? 'Confirmar gasto' : 'Confirmar exclusión'}
             </Button>
             {m.tipo === 'Gasto' ? (
-              <Button mode="outlined" textColor={c.sobreAviso} disabled={ocupado} onPress={() => resolver('Excluido')}>
+              <Button mode="outlined" textColor={c.sobreAviso} disabled={ocupado} onPress={() => enviar('Excluido')}>
                 Excluir
               </Button>
             ) : null}
@@ -95,7 +95,7 @@ export function FormularioMovimiento({ movimiento: m, categorias, alCerrar }: { 
       ) : null}
       {!manual && cambioCategoria ? (
         <Checkbox.Item
-          label="Aplicar a este comercio: sus próximas compras irán a esta categoría"
+          label="Aplicar a este comercio: sus próximas compras irán a esta categoría, salvo que una regla de exclusión las excluya"
           status={aplicar ? 'checked' : 'unchecked'}
           onPress={() => setAplicar(!aplicar)}
           position="leading"
@@ -113,7 +113,7 @@ export function FormularioMovimiento({ movimiento: m, categorias, alCerrar }: { 
 
       <TextInput mode="outlined" label="Nota" value={nota} onChangeText={setNota} multiline maxLength={1000} />
       <TextoError texto={invalido ?? error} />
-      <Button mode="contained" loading={ocupado} disabled={ocupado} onPress={enviar}>
+      <Button mode="contained" loading={ocupado} disabled={ocupado} onPress={() => enviar()}>
         Guardar
       </Button>
       {m && manual ? <BotonPeligro texto="Borrar gasto" ocupado={ocupado} alConfirmar={() => guardar(() => api.borrarMovimiento(m.id))} /> : null}

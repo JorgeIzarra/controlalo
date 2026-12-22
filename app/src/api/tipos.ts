@@ -28,7 +28,7 @@ export interface Resumen {
   gastado: number;
   restante: number | null;
   porcentajeUsado: number | null;
-  /** null en un mes futuro. */
+  /** La API devuelve 0 en un mes futuro; se acepta también null. */
   promedioDiario: number | null;
   proyeccion: number | null;
   categorias: ResumenCategoria[];

@@ -9,7 +9,7 @@ import { api, type Categoria, type Movimiento, type TipoMovimiento } from '../..
 import { Estado } from '../../src/componentes/Estado';
 import { FormularioMovimiento } from '../../src/componentes/FormularioMovimiento';
 import { Titulo } from '../../src/componentes/Titulo';
-import { useRecargar } from '../../src/datos';
+import { mensajeDe, useRecargar } from '../../src/datos';
 import { diaPanama, dinero, etiquetaDia, moverMes, nombreMes } from '../../src/formato';
 import { mesActual } from '../../src/mes';
 import { ANCHO_AMPLIO, useColores } from '../../src/tema';
@@ -59,7 +59,7 @@ export default function Movimientos() {
   const { deslizando, alDeslizar } = useRecargar(['movimientos', 'categorias']);
   const elementos = consulta.data?.pages.flatMap((p) => p.elementos) ?? [];
   const cargarMas = () => {
-    if (consulta.hasNextPage && !consulta.isFetching && !consulta.error) void consulta.fetchNextPage();
+    if (consulta.hasNextPage && !consulta.isFetching) void consulta.fetchNextPage();
   };
   const filtrando = !!(q || categoriaId || tipo || porRevisar);
 
@@ -80,7 +80,7 @@ export default function Movimientos() {
           <Text variant="titleMedium">{nombreMes(mes)}</Text>
           <IconButton icon="chevron-right" accessibilityLabel="Mes siguiente" onPress={() => setMes(moverMes(mes, 1))} />
         </View>
-        <Searchbar placeholder="Buscar comercio o nota" value={texto} onChangeText={setTexto} elevation={0} style={{ backgroundColor: c.surface }} />
+        <Searchbar placeholder="Buscar comercio o nota" value={texto} onChangeText={setTexto} searchAccessibilityLabel="Buscar" clearAccessibilityLabel="Borrar búsqueda" elevation={0} style={{ backgroundColor: c.surface }} />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Filtro nombre="Categoría" valor={categoriaId} alElegir={setCategoria} opciones={categorias.map((x) => ({ valor: x.id, texto: x.nombre }))} />
           <Chip icon="eye-check-outline" mode={porRevisar ? 'flat' : 'outlined'} selected={porRevisar} onPress={() => router.setParams({ porRevisar: porRevisar ? '' : '1' })}>
@@ -93,20 +93,31 @@ export default function Movimientos() {
         sections={secciones}
         keyExtractor={(m) => String(m.id)}
         refreshControl={<RefreshControl refreshing={deslizando} onRefresh={alDeslizar} />}
-        onEndReached={cargarMas}
+        // Tras un error no se reintenta solo al desplazarse: lo decide el usuario con el botón.
+        onEndReached={() => {
+          if (!consulta.error) cargarMas();
+        }}
         // Margen para que el botón flotante no tape el último movimiento.
         contentContainerStyle={[columna, { paddingHorizontal: 16, paddingBottom: 112 }]}
         ListHeaderComponent={
           <>
             {consultaCategorias.error ? <Estado consulta={consultaCategorias} /> : null}
-            <Estado consulta={consulta} />
+            {/* El fallo de "Cargar más" se muestra al pie, donde está el botón. */}
+            {consulta.isFetchNextPageError ? null : <Estado consulta={consulta} />}
           </>
         }
         ListFooterComponent={
           consulta.hasNextPage ? (
-            <Button onPress={cargarMas} loading={consulta.isFetchingNextPage}>
-              Cargar más
-            </Button>
+            <View style={{ paddingTop: 8, gap: 4 }}>
+              {consulta.isFetchNextPageError ? (
+                <Text accessibilityRole="alert" style={{ color: c.error, textAlign: 'center' }}>
+                  No se pudieron cargar más movimientos. {mensajeDe(consulta.error)}
+                </Text>
+              ) : null}
+              <Button onPress={cargarMas} loading={consulta.isFetchingNextPage}>
+                {consulta.isFetchNextPageError ? 'Reintentar' : 'Cargar más'}
+              </Button>
+            </View>
           ) : undefined
         }
         renderSectionHeader={({ section }) => (
@@ -153,7 +164,7 @@ function Filtro<V extends string | number>({ nombre, valor, opciones, alElegir }
   // El Menu de Paper enfoca su ancla al montarse cerrado: se monta al primer uso.
   if (!usado) return chip;
   return (
-    <Menu visible={abierto} onDismiss={() => setAbierto(false)} anchor={chip}>
+    <Menu visible={abierto} onDismiss={() => setAbierto(false)} overlayAccessibilityLabel="Cerrar menú" anchor={chip}>
       <Menu.Item title="Todos" onPress={() => elegir(undefined)} />
       {opciones.map((o) => (
         <Menu.Item key={o.valor} title={o.texto} onPress={() => elegir(o.valor)} />

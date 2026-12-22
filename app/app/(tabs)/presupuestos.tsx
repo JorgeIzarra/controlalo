@@ -39,7 +39,7 @@ export default function Presupuestos() {
       left={(p) => <List.Icon {...p} icon={f.icono} />}
       right={() => (
         <Text variant="titleMedium" style={{ alignSelf: 'center', color: f.monto === null ? c.onSurfaceVariant : c.onSurface }}>
-          {f.monto === null ? 'Sin límite' : dinero(f.monto)}
+          {f.monto !== null ? dinero(f.monto) : f.categoriaId === null ? 'Sin definir' : 'Sin límite'}
         </Text>
       )}
     />
@@ -98,7 +98,7 @@ function Editar({ fila, alCerrar }: { fila: Fila; alCerrar: () => void }) {
         }}>
         Guardar
       </Button>
-      {fila.monto !== null ? (
+      {fila.categoriaId !== null && fila.monto !== null ? (
         <Button disabled={ocupado} onPress={() => enviar(null)}>
           Quitar límite
         </Button>

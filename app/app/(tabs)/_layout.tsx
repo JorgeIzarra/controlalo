@@ -3,7 +3,7 @@ import { Tabs } from 'expo-router/js-tabs';
 import type { ComponentProps } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 
-import { ANCHO_AMPLIO } from '../../src/tema';
+import { ANCHO_AMPLIO, useColores } from '../../src/tema';
 
 const PESTANAS: { name: string; title: string; icono: ComponentProps<typeof MaterialCommunityIcons>['name'] }[] = [
   { name: 'index', title: 'Inicio', icono: 'home' },
@@ -14,10 +14,13 @@ const PESTANAS: { name: string; title: string; icono: ComponentProps<typeof Mate
 
 export default function Pestanas() {
   const amplio = useWindowDimensions().width >= ANCHO_AMPLIO;
+  const c = useColores();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
+        // El gris por defecto no llega al contraste AA (4.5:1).
+        tabBarInactiveTintColor: c.onSurfaceVariant,
         tabBarPosition: amplio ? 'left' : 'bottom',
         // En web la barra por defecto (49 px) recorta las etiquetas; en Android la altura depende del área segura.
         tabBarStyle: amplio ? { minWidth: 220, paddingTop: 16 } : Platform.OS === 'web' ? { height: 62 } : undefined,
