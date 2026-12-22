@@ -1,0 +1,60 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "location": {
+      "value": "centralus"
+    },
+    "sqlServerName": {
+      "value": "sql-controlalo-ejemplo"
+    },
+    "sqlDatabaseName": {
+      "value": "controlalo"
+    },
+    "sqlAdminObjectId": {
+      "value": "00000000-0000-0000-0000-000000000000"
+    },
+    "sqlAdminLogin": {
+      "value": "persona@example.com"
+    },
+    "sqlAdminPrincipalType": {
+      "value": "User"
+    },
+    "functionAppName": {
+      "value": "func-controlalo-ejemplo"
+    },
+    "storageAccountName": {
+      "value": "stcontrolaloejemplo"
+    },
+    "staticWebAppName": {
+      "value": "swa-controlalo-ejemplo"
+    },
+    "staticWebAppLocation": {
+      "value": "centralus"
+    },
+    "budgetName": {
+      "value": "controlalo-presupuesto"
+    },
+    "budgetContactEmail": {
+      "value": "persona@example.com"
+    },
+    "sqlConnection": {
+      "value": "Server=tcp:sql-controlalo-ejemplo.database.windows.net,1433;Database=controlalo;Authentication=Active Directory Default;Encrypt=True;"
+    },
+    "ingestKey": {
+      "value": "valor-de-ejemplo-no-usar"
+    },
+    "googleClientIds": {
+      "value": "000000000000-ejemplo.apps.googleusercontent.com"
+    },
+    "allowedGoogleSubs": {
+      "value": "000000000000000000000"
+    },
+    "allowedOrigins": {
+      "value": "https://ejemplo.azurestaticapps.net,http://localhost:8081"
+    },
+    "mcpKey": {
+      "value": "valor-de-ejemplo-no-usar"
+    }
+  }
+}

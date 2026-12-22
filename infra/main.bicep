@@ -1,0 +1,267 @@
+param location string
+param sqlServerName string
+param sqlDatabaseName string = 'controlalo'
+param sqlAdminObjectId string
+param sqlAdminLogin string
+param sqlAdminPrincipalType string = 'User'
+param functionAppName string
+param storageAccountName string
+param staticWebAppName string
+param staticWebAppLocation string = 'centralus'
+param budgetName string = 'controlalo-presupuesto'
+param budgetContactEmail string
+
+@secure()
+param sqlConnection string
+@secure()
+param ingestKey string
+@secure()
+param googleClientIds string
+@secure()
+param allowedGoogleSubs string
+@secure()
+param allowedOrigins string
+@secure()
+param mcpKey string
+
+var deploymentContainerName = 'app-package'
+var identityPrincipalType = 'ServicePrincipal'
+
+resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: storageAccountName
+  location: location
+  kind: 'StorageV2'
+  sku: {
+    name: 'Standard_LRS'
+  }
+  properties: {
+    allowBlobPublicAccess: false
+    minimumTlsVersion: 'TLS1_2'
+    supportsHttpsTrafficOnly: true
+  }
+}
+
+resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = {
+  parent: storage
+  name: 'default'
+}
+
+resource deploymentContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: deploymentContainerName
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+resource tableService 'Microsoft.Storage/storageAccounts/tableServices@2023-05-01' = {
+  parent: storage
+  name: 'default'
+}
+
+resource ingestBufferTable 'Microsoft.Storage/storageAccounts/tableServices/tables@2023-05-01' = {
+  parent: tableService
+  name: 'ingesta'
+}
+
+resource sqlServer 'Microsoft.Sql/servers@2023-08-01' = {
+  name: sqlServerName
+  location: location
+  properties: {
+    minimalTlsVersion: '1.2'
+    publicNetworkAccess: 'Enabled'
+    administrators: {
+      administratorType: 'ActiveDirectory'
+      principalType: sqlAdminPrincipalType
+      login: sqlAdminLogin
+      sid: sqlAdminObjectId
+      tenantId: subscription().tenantId
+      azureADOnlyAuthentication: true
+    }
+  }
+}
+
+resource sqlAllowAzure 'Microsoft.Sql/servers/firewallRules@2023-08-01' = {
+  parent: sqlServer
+  name: 'AllowAzureServices'
+  properties: {
+    startIpAddress: '0.0.0.0'
+    endIpAddress: '0.0.0.0'
+  }
+}
+
+resource sqlDatabase 'Microsoft.Sql/servers/databases@2023-08-01' = {
+  parent: sqlServer
+  name: sqlDatabaseName
+  location: location
+  sku: {
+    name: 'GP_S_Gen5'
+    tier: 'GeneralPurpose'
+    family: 'Gen5'
+    capacity: 2
+  }
+  properties: {
+    minCapacity: json('0.5')
+    autoPauseDelay: 15
+    maxSizeBytes: 34359738368
+    useFreeLimit: true
+    freeLimitExhaustionBehavior: 'AutoPause'
+  }
+}
+
+resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
+  name: '${functionAppName}-plan'
+  location: location
+  kind: 'functionapp'
+  sku: {
+    tier: 'FlexConsumption'
+    name: 'FC1'
+  }
+  properties: {
+    reserved: true
+  }
+}
+
+resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
+  name: functionAppName
+  location: location
+  kind: 'functionapp,linux'
+  identity: {
+    type: 'SystemAssigned'
+  }
+  properties: {
+    serverFarmId: plan.id
+    httpsOnly: true
+    functionAppConfig: {
+      deployment: {
+        storage: {
+          type: 'blobContainer'
+          value: '${storage.properties.primaryEndpoints.blob}${deploymentContainerName}'
+          authentication: {
+            type: 'SystemAssignedIdentity'
+          }
+        }
+      }
+      scaleAndConcurrency: {
+        maximumInstanceCount: 100
+        instanceMemoryMB: 2048
+      }
+      runtime: {
+        name: 'dotnet-isolated'
+        version: '10.0'
+      }
+    }
+    siteConfig: {
+      appSettings: [
+        {
+          name: 'AzureWebJobsStorage__accountName'
+          value: storage.name
+        }
+        {
+          name: 'SQL_CONNECTION'
+          value: sqlConnection
+        }
+        {
+          name: 'INGEST_KEY'
+          value: ingestKey
+        }
+        {
+          name: 'GOOGLE_CLIENT_IDS'
+          value: googleClientIds
+        }
+        {
+          name: 'ALLOWED_GOOGLE_SUBS'
+          value: allowedGoogleSubs
+        }
+        {
+          name: 'ALLOWED_ORIGINS'
+          value: allowedOrigins
+        }
+        {
+          name: 'MCP_KEY'
+          value: mcpKey
+        }
+      ]
+    }
+  }
+}
+
+var storageBlobDataOwnerRole = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b')
+var storageQueueDataContributorRole = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '974c5e8b-45b9-4653-ba55-5f855dd0fb88')
+var storageTableDataContributorRole = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3')
+
+resource functionStorageBlobRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(storage.id, functionApp.id, storageBlobDataOwnerRole)
+  scope: storage
+  properties: {
+    roleDefinitionId: storageBlobDataOwnerRole
+    principalId: functionApp.identity.principalId
+    principalType: identityPrincipalType
+  }
+}
+
+resource functionStorageQueueRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(storage.id, functionApp.id, storageQueueDataContributorRole)
+  scope: storage
+  properties: {
+    roleDefinitionId: storageQueueDataContributorRole
+    principalId: functionApp.identity.principalId
+    principalType: identityPrincipalType
+  }
+}
+
+resource functionStorageTableRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(storage.id, functionApp.id, storageTableDataContributorRole)
+  scope: storage
+  properties: {
+    roleDefinitionId: storageTableDataContributorRole
+    principalId: functionApp.identity.principalId
+    principalType: identityPrincipalType
+  }
+}
+
+resource staticWebApp 'Microsoft.Web/staticSites@2023-12-01' = {
+  name: staticWebAppName
+  location: staticWebAppLocation
+  sku: {
+    name: 'Free'
+    tier: 'Free'
+  }
+  properties: {}
+}
+
+resource budget 'Microsoft.Consumption/budgets@2023-11-01' = {
+  name: budgetName
+  properties: {
+    category: 'Cost'
+    amount: 5
+    timeGrain: 'Monthly'
+    timePeriod: {
+      startDate: '2026-01-01'
+    }
+    notifications: {
+      actual80: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 80
+        contactEmails: [
+          budgetContactEmail
+        ]
+        thresholdType: 'Actual'
+      }
+      forecast100: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 100
+        contactEmails: [
+          budgetContactEmail
+        ]
+        thresholdType: 'Forecasted'
+      }
+    }
+  }
+}
+
+output functionAppPrincipalId string = functionApp.identity.principalId
+output sqlServerNameOut string = sqlServer.name
+output staticWebAppDefaultHostname string = staticWebApp.properties.defaultHostname
