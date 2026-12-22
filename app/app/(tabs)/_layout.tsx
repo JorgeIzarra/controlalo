@@ -1,7 +1,9 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Tabs } from 'expo-router/js-tabs';
 import type { ComponentProps } from 'react';
-import { Platform } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
+
+import { ANCHO_AMPLIO } from '../../src/tema';
 
 const PESTANAS: { name: string; title: string; icono: ComponentProps<typeof MaterialCommunityIcons>['name'] }[] = [
   { name: 'index', title: 'Inicio', icono: 'home' },
@@ -11,9 +13,15 @@ const PESTANAS: { name: string; title: string; icono: ComponentProps<typeof Mate
 ];
 
 export default function Pestanas() {
+  const amplio = useWindowDimensions().width >= ANCHO_AMPLIO;
   return (
-    // En web la barra por defecto (49 px) recorta las etiquetas; en Android la altura depende del área segura.
-    <Tabs screenOptions={Platform.OS === 'web' ? { tabBarStyle: { height: 62 } } : undefined}>
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarPosition: amplio ? 'left' : 'bottom',
+        // En web la barra por defecto (49 px) recorta las etiquetas; en Android la altura depende del área segura.
+        tabBarStyle: amplio ? { minWidth: 220, paddingTop: 16 } : Platform.OS === 'web' ? { height: 62 } : undefined,
+      }}>
       {PESTANAS.map(({ name, title, icono }) => (
         <Tabs.Screen
           key={name}

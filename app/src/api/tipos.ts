@@ -28,7 +28,8 @@ export interface Resumen {
   gastado: number;
   restante: number | null;
   porcentajeUsado: number | null;
-  promedioDiario: number;
+  /** null en un mes futuro. */
+  promedioDiario: number | null;
   proyeccion: number | null;
   categorias: ResumenCategoria[];
   alertas: Alerta[];

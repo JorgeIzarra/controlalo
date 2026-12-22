@@ -1,16 +1,23 @@
-// Modo simulado: datos inventados, sin red ni backend. El resumen es fijo: los cálculos viven en C#.
+// Modo simulado: datos inventados, sin red ni backend.
+import { diaPanama } from '../formato';
 import { mesActual } from '../mes';
 import { ErrorApi, type Api } from './cliente';
 import type * as T from './tipos';
 
 const mes = mesActual();
-const fecha = (dia: number) => `${mes}-0${dia}T17:00:00Z`;
+/** Hace `n` días, sin salir del mes actual. */
+const fecha = (n: number) => {
+  const hoy = Number(diaPanama(Date.now()).slice(8));
+  return `${mes}-${String(Math.max(1, hoy - n)).padStart(2, '0')}T17:00:00Z`;
+};
 
 const categorias: T.Categoria[] = [
   { id: 1, nombre: 'Comida', icono: 'food', orden: 1, activa: true },
   { id: 2, nombre: 'Supermercado', icono: 'cart', orden: 2, activa: true },
   { id: 3, nombre: 'Transporte', icono: 'car', orden: 3, activa: true },
-  { id: 4, nombre: 'Otros', icono: 'dots-horizontal', orden: 4, activa: true },
+  { id: 4, nombre: 'Entretenimiento', icono: 'movie-open', orden: 4, activa: true },
+  { id: 6, nombre: 'Servicios', icono: 'flash', orden: 6, activa: true },
+  { id: 9, nombre: 'Otros', icono: 'dots-horizontal', orden: 9, activa: true },
   { id: 10, nombre: 'Sin categoría', icono: 'help-circle', orden: 10, activa: true },
 ];
 
@@ -29,33 +36,64 @@ const base = {
   porRevisar: false,
   nota: null as string | null,
 };
+const manual = { ...base, fuente: 'manual' as const, ultimos4: null, tipoCompra: null, estadoBanco: null };
 
+// En orden de fecha descendente, como los devuelve la API.
 let movimientos: T.Movimiento[] = [
-  { ...base, id: 1, fechaUtc: fecha(1), comercio: 'RESTAURANTE EJEMPLO', monto: 8.4, categoriaId: 1 },
-  { ...base, id: 2, fechaUtc: fecha(2), comercio: 'TAXI EJEMPLO PENDING', monto: 4.1, categoriaId: 3, porRevisar: true },
-  { ...base, id: 3, fechaUtc: fecha(3), comercio: 'MERCADO INVENTADO', monto: 42.75, categoriaId: 2 },
-  { ...base, id: 4, fechaUtc: fecha(3), comercio: 'Frutas en la esquina', monto: 12, categoriaId: 4, fuente: 'manual', ultimos4: null, tipoCompra: null, estadoBanco: null },
-  { ...base, id: 5, fechaUtc: fecha(4), comercio: 'RECARGA EJEMPLO', monto: 50, categoriaId: null, tipo: 'Excluido', motivoExclusion: 'Compra de saldo' },
+  { ...base, id: 1, fechaUtc: fecha(0), comercio: 'CAFETERIA FICTICIA', monto: 6.75, categoriaId: 1 },
+  { ...base, id: 2, fechaUtc: fecha(0), comercio: 'TAXI EJEMPLO PENDING', monto: 4.1, categoriaId: 3, porRevisar: true },
+  { ...manual, id: 3, fechaUtc: fecha(1), comercio: 'Frutas en la esquina', monto: 12, categoriaId: 9 },
+  { ...base, id: 4, fechaUtc: fecha(1), comercio: 'SUPER EJEMPLO', monto: 96.45, categoriaId: 2 },
+  { ...base, id: 5, fechaUtc: fecha(1), comercio: 'RECARGA EJEMPLO', monto: 50, categoriaId: null, tipo: 'Excluido', motivoExclusion: 'Compra de saldo' },
+  { ...base, id: 6, fechaUtc: fecha(3), comercio: 'TEATRO FICTICIO', monto: 58, categoriaId: 4 },
+  { ...base, id: 7, fechaUtc: fecha(3), comercio: 'RESTAURANTE EJEMPLO', monto: 28.4, categoriaId: 1 },
+  { ...base, id: 8, fechaUtc: fecha(6), comercio: 'TIENDA INVENTADA', monto: 63.9, categoriaId: 10 },
+  { ...base, id: 9, fechaUtc: fecha(8), comercio: 'CINE EJEMPLO', monto: 24, categoriaId: 4 },
+  { ...base, id: 10, fechaUtc: fecha(10), comercio: 'MERCADO INVENTADO', monto: 148.3, categoriaId: 2 },
+  { ...base, id: 11, fechaUtc: fecha(12), comercio: 'GASOLINERA DE PRUEBA', monto: 35, categoriaId: 3 },
+  { ...base, id: 12, fechaUtc: fecha(15), comercio: 'INTERNET DE PRUEBA', monto: 45, categoriaId: 6 },
+  { ...base, id: 13, fechaUtc: fecha(17), comercio: 'FONDA DE EJEMPLO', monto: 12.5, categoriaId: 1 },
 ];
 
-const resumen: T.Resumen = {
-  mes,
-  presupuesto: 600,
-  gastado: 67.25,
-  restante: 532.75,
-  porcentajeUsado: 11.2,
-  promedioDiario: 3.2,
-  proyeccion: 99.27,
-  categorias: [
-    { categoriaId: 1, nombre: 'Comida', icono: 'food', gastado: 8.4, limite: 150, porcentajeUsado: 5.6 },
-    { categoriaId: 2, nombre: 'Supermercado', icono: 'cart', gastado: 42.75, limite: 50, porcentajeUsado: 85.5 },
-    { categoriaId: 3, nombre: 'Transporte', icono: 'car', gastado: 4.1, limite: null, porcentajeUsado: null },
-    { categoriaId: 4, nombre: 'Otros', icono: 'dots-horizontal', gastado: 12, limite: null, porcentajeUsado: null },
-  ],
-  alertas: [{ nivel: 80, categoriaId: 2 }],
-  porRevisar: 1,
-  avisosNoLeidos: 1,
-};
+const PRESUPUESTO = 900;
+const LIMITES: Record<number, number> = { 1: 180, 2: 280, 3: 120, 4: 75 };
+
+// Imita a la API solo para el modo simulado: los cálculos reales viven en C# (8.4).
+function resumenDe(m: string): T.Resumen {
+  const gastos = movimientos.filter((x) => x.fechaUtc.startsWith(m) && x.tipo === 'Gasto');
+  const centavos = (n: number) => Math.round(n * 100) / 100;
+  const suma = (lista: T.Movimiento[]) => centavos(lista.reduce((t, x) => t + x.monto, 0));
+  const porcentaje = (g: number, l: number | null) => (l ? Math.trunc((g * 10_000) / l) / 100 : null);
+  const gastado = suma(gastos);
+  const hoy = diaPanama(Date.now());
+  const diasDelMes = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 0)).getUTCDate();
+  const dias = m < hoy.slice(0, 7) ? diasDelMes : m > hoy.slice(0, 7) ? 0 : Number(hoy.slice(8));
+  const cats = categorias
+    .map((c) => {
+      const total = suma(gastos.filter((x) => x.categoriaId === c.id));
+      const limite = LIMITES[c.id] ?? null;
+      return { categoriaId: c.id, nombre: c.nombre, icono: c.icono, gastado: total, limite, porcentajeUsado: porcentaje(total, limite) };
+    })
+    .filter((c) => c.gastado > 0 || c.limite !== null);
+  const nivel = (g: number, l: number | null) => (l === null || g <= 0 ? null : g >= l ? 100 : g >= l * 0.8 ? 80 : null);
+  const alertas = [{ categoriaId: null, gastado, limite: PRESUPUESTO }, ...cats].flatMap((c): T.Alerta[] => {
+    const n = nivel(c.gastado, c.limite);
+    return n ? [{ nivel: n, categoriaId: c.categoriaId }] : [];
+  });
+  return {
+    mes: m,
+    presupuesto: PRESUPUESTO,
+    gastado,
+    restante: centavos(PRESUPUESTO - gastado),
+    porcentajeUsado: porcentaje(gastado, PRESUPUESTO),
+    promedioDiario: dias ? centavos(gastado / dias) : null,
+    proyeccion: dias ? centavos((gastado * diasDelMes) / dias) : null,
+    categorias: cats,
+    alertas,
+    porRevisar: gastos.filter((x) => x.porRevisar).length,
+    avisosNoLeidos: avisos.filter((a) => !a.resuelto).length,
+  };
+}
 
 const reglas: T.Regla[] = [
   { id: 1, patron: 'RESTAURANTE', tipoCoincidencia: 'Contiene', accion: 'Categoria', categoriaId: 1, motivoExclusion: null },
@@ -87,10 +125,7 @@ const quitar = <E extends { id: number }>(lista: E[], id: number) => lista.splic
 export const apiSimulada: Api = {
   salud: async () => {},
   yo: async () => ({ sub: 'simulado' }),
-  resumen: async (m) =>
-    m === mes
-      ? resumen
-      : { ...resumen, mes: m, gastado: 0, restante: resumen.presupuesto, porcentajeUsado: 0, promedioDiario: 0, proyeccion: null, categorias: [], alertas: [], porRevisar: 0 },
+  resumen: async (m) => resumenDe(m),
 
   movimientos: async ({ mes: m, categoriaId, tipo, q, pagina = 1, tamano = 50 } = {}) => {
     const todos = movimientos.filter(
@@ -135,9 +170,8 @@ export const apiSimulada: Api = {
   },
 
   presupuestos: async () => [
-    { categoriaId: null, montoMensual: 600, vigenteDesde: mes },
-    { categoriaId: 1, montoMensual: 150, vigenteDesde: mes },
-    { categoriaId: 2, montoMensual: 50, vigenteDesde: mes },
+    { categoriaId: null, montoMensual: PRESUPUESTO, vigenteDesde: mes },
+    ...Object.entries(LIMITES).map(([id, montoMensual]) => ({ categoriaId: Number(id), montoMensual, vigenteDesde: mes })),
   ],
   guardarPresupuesto: async () => {},
 
