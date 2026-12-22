@@ -349,6 +349,8 @@ const capturar = (texto) => {
   return { e, correr: () => e.gas.capturarEjemplo(ID) };
 };
 
+const RESTO_TAPADO = RESTO.replace("RESTAURANTE EJEMPLO", "XXXXXXXXXXX XXXXXXX");
+
 const fugas = [
   ["saludo sin espacio", `Estimado/a:${NOMBRE}\nGracias, Perenceja`, /zutana|perenceja/i],
   ["saludo con espacio antes de los dos puntos", `Estimado/a : ${NOMBRE}\nGracias, Zutana`, /zutana|perenceja/i],
@@ -363,40 +365,45 @@ const fugas = [
   ["ID dentro de una URL", `Estimado/a: ${NOMBRE}\n<https://correo.ejemplo.test/ver?m=${ID}&c=abc>`, /19abc|ejemplo\.test/],
   ["ID suelto", `Estimado/a: ${NOMBRE}\nReferencia ${ID}`, /19abc|ffee/],
   ["correo", `Estimado/a: ${NOMBRE}\nalguien@ejemplo.test`, /alguien/],
+  ["sin saludo", `Hola\nTitular: ${NOMBRE}`, /zutana|perenceja/i],
+  ["saludo sin nombre en su línea", `Estimado/a:\n\n${NOMBRE}`, /zutana|perenceja/i],
+  ["saludo genérico", `Estimado cliente:\nTitular: ${NOMBRE}`, /zutana|perenceja/i],
+  ["saludo en plural", `Estimados señores\nTitular: ${NOMBRE}`, /zutana|perenceja/i],
+  ["frase tras saludo genérico", `Estimado cliente, se acaba de realizar una compra\nTitular: ${NOMBRE}`, /zutana|perenceja/i],
+  ["frase tras saludo vacío", `Estimado/a, su compra fue aprobada\nTitular: ${NOMBRE}`, /zutana|perenceja/i],
+  ["saludo genérico con marca", `Estimado Cliente BAC\nTitular: ${NOMBRE}`, /zutana|perenceja/i],
+  ["Cuentahabiente BAC", `Estimado Cuentahabiente BAC\nTitular: ${NOMBRE}`, /zutana|perenceja/i],
+  ["Tarjeta Habiente", `Estimado Tarjeta Habiente\nTitular: ${NOMBRE}`, /zutana|perenceja/i],
+  ["Señor Titular", `Estimado Señor Titular\n${NOMBRE}`, /zutana|perenceja/i],
+  ["apellido en la línea siguiente", `Estimado/a: ${NOMBRE}\nMENGANEZ`, /zutana|perenceja|menganez/i],
+  ["correo con acentos", "zutaná.pérez@ejemplo.test", /zutan|p[eé]rez|ejemplo\./i],
+  ["dígitos separados", "Tarjeta 9 8 7 6", /9 8 7 6/],
+  ["nombres pegados", "Estimado/aZUTANA\nPERENCEJAInternet", /zutana|perenceja/i],
 ];
 
 for (const [caso, texto, fuga] of fugas) {
   test(`capturarEjemplo no filtra: ${caso}`, () => {
-    const { e, correr } = capturar(`${texto}\n${RESTO}`);
+    const entrada = `${texto}\n${RESTO}`;
+    const { e, correr } = capturar(entrada);
     const salida = correr();
     assert.deepStrictEqual(e.logs, [salida]);
     assert.doesNotMatch(salida, fuga);
-    assert.ok(salida.endsWith(RESTO), salida);
+    assert.ok(salida.endsWith(RESTO_TAPADO), salida);
+    assert.equal(salida.length, entrada.normalize("NFC").length);
   });
 }
 
-const sinSaludo = [
-  ["sin saludo", `Hola\nTitular: ${NOMBRE}`],
-  ["saludo sin nombre en su línea", `Estimado/a:\n\n${NOMBRE}`],
-  ["saludo genérico", `Estimado cliente:\nTitular: ${NOMBRE}`],
-  ["saludo en plural", `Estimados señores\nTitular: ${NOMBRE}`],
-  ["frase tras saludo genérico", `Estimado cliente, se acaba de realizar una compra\nTitular: ${NOMBRE}`],
-  ["frase tras saludo vacío", `Estimado/a, su compra fue aprobada\nTitular: ${NOMBRE}`],
-  ["saludo genérico con marca", `Estimado Cliente BAC\nTitular: ${NOMBRE}`],
-];
+test("capturarEjemplo conserva la plantilla del Apéndice A y tapa el resto", () => {
+  const esperado = COMPRA
+    .replace("NOMBRE APELLIDO EJEMPLO", "XXXXXX XXXXXXXX XXXXXXX")
+    .replace("1234", "9999")
+    .replace("RESTAURANTE EJEMPLO", "XXXXXXXXXXX XXXXXXX")
+    .replace("2026 ©", "9999 ©");
+  assert.equal(capturar(COMPRA).correr(), esperado);
+});
 
-for (const [caso, texto] of sinSaludo) {
-  test(`capturarEjemplo falla sin registrar: ${caso}`, () => {
-    const { e, correr } = capturar(`${texto}\n${RESTO}`);
-    assert.throws(correr, (error) => !/zutana|19abc/i.test(error.message) && /saludo/.test(error.message));
-    assert.deepStrictEqual(e.logs, []);
-  });
-}
-
-test("capturarEjemplo conserva el formato del Apéndice A", () => {
-  const { correr } = capturar(COMPRA);
-  const salida = correr();
-  assert.doesNotMatch(salida, /APELLIDO|1234/);
-  assert.match(salida, /terminada en\nXXXX/);
-  assert.match(salida, /USD 8\.40/);
+test("capturarEjemplo termina rápido con muchos guiones bajos", () => {
+  const inicio = Date.now();
+  capturar(`${"_".repeat(40)}x`).correr();
+  assert.ok(Date.now() - inicio < 1000);
 });

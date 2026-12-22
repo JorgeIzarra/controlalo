@@ -26,9 +26,9 @@ Si Apps Script corta la ejecución por tiempo, **vuelve a ejecutarla** hasta ver
 
 ## Verificar el formato del correo
 
-`capturarUltimoEjemplo` registra el cuerpo anonimizado del aviso más reciente. Si no reconoce el saludo con el nombre, falla sin registrar nada.
+`capturarUltimoEjemplo` registra el cuerpo anonimizado del aviso más reciente. Solo conserva el texto fijo de la plantilla, la fecha del banco y el monto; todo lo demás, incluido el comercio, sale con cada letra como `X` y cada dígito como `9`. Si una etiqueta o una frase fija aparece tapada, el correo real difiere del formato esperado (Apéndice A).
 
-**Revisa el log a mano antes de copiarlo a ningún sitio.** La anonimización es automática y puede no cubrir un formato que no conozca; el log conserva comercios y montos.
+**Revisa el log a mano antes de copiarlo a ningún sitio.** El log conserva montos y fechas, y deja ver la forma del correo (largo de cada palabra).
 
 ## Pruebas
 

@@ -1,34 +1,28 @@
-const PARTICULAS = new Set(["de", "del", "la", "las", "los", "da", "das", "do", "dos", "y"]);
-const GENERICOS = new Set(["cliente", "usuario", "usuaria", "tarjetahabiente", "asociado", "asociada", "estimado", "estimada"]);
-const ACENTOS = { a: "aáàäâ", e: "eéèëê", i: "iíìïî", o: "oóòöô", u: "uúùüû", n: "nñ" };
+// Lista de permitidos: solo frases enteras de la plantilla del Apéndice A, nunca palabras sueltas.
+const FRASES_PLANTILLA = [
+  "Logo BAC Credomatic", "Estimado/a",
+  "Se acaba de realizar una compra con tu tarjeta", "MASTERCARD", "terminada en",
+  "Detalles del movimiento", "Comercio", "Monto", "Fecha y hora", "Tipo de compra", "Estado",
+  "Tarjeta Presente", "Internet", "Aprobada", "Rechazada",
+  "Para más información sobre como validar los movimientos de sus cuentas y tarjetas, le recomendamos visitar nuestro Centro de Ayuda",
+  "TODOS LOS DERECHOS RESERVADOS", "BAC INTERNATIONAL BANK",
+].map((frase) => frase.replace(/\//g, "\\/").replace(/ /g, "\\s+"));
+const SIN_PEGAR_ANTES = "(?<![\\p{L}\\p{M}\\p{N}])";
+const SIN_PEGAR_DESPUES = "(?![\\p{L}\\p{M}\\p{N}])";
+const PERMITIDO_O_DATO = new RegExp(
+  "(" + [
+    `${SIN_PEGAR_ANTES}(?:${FRASES_PLANTILLA.join("|")}|\\d{4}\\/\\d{2}\\/\\d{2}-\\d{2}:\\d{2}:\\d{2})${SIN_PEGAR_DESPUES}`,
+    // El monto solo si ocupa su línea entera.
+    "^[^\\S\\n]*(?:USD|CRC|EUR|PAB)[^\\S\\n]*(?:\\d{1,3}(?:,\\d{3})+|\\d{1,7})(?:\\.\\d{1,2})?[^\\S\\n]*$",
+  ].join("|") + ")|([\\p{L}\\p{M}])|\\p{N}",
+  "gmu",
+);
 
-// Falla CERRADO: si no puede saber cuál es el nombre, no devuelve nada que registrar.
-function anonimizarTexto(texto, idMensaje) {
-  let limpio = String(texto || "").normalize("NFC");
-  const saludo = limpio.match(/^[^\S\n]*(?:[*_>]+[^\S\n]*)*Estimad(?:o\/a|a\/o|o\(a\)|o|a)(?!\p{L})(?:[^\S\n]|[*_:])*([^\n]*)/imu);
-  const nombre = saludo ? saludo[1].replace(/[*_\s,:.!]+$/, "") : "";
-  const todas = nombre.match(/[\p{L}\p{M}]+/gu) || [];
-  const palabras = todas.filter((p) => p.length > 1 && !PARTICULAS.has(p.toLowerCase()));
-  // Solo se acepta lo que tiene forma de nombre: una frase tras el saludo dejaría el nombre real sin tapar.
-  const esNombre = /^[\p{L}\p{M} ,.'’-]+$/u.test(nombre)
-    && !todas.some((p) => GENERICOS.has(p.toLowerCase()))
-    && palabras.every((p) => /^\p{Lu}/u.test(p))
-    && palabras.length >= 2 && palabras.length <= 6;
-  if (!esNombre) throw new Error("No se reconoce el saludo con el nombre; no se registra el texto.");
-
-  limpio = limpio.replace(/(?:https?:\/\/|www\.)\S+/gi, "[URL]");
-  if (idMensaje) limpio = limpio.split(idMensaje).join("[ID]");
-  limpio = limpio.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[CORREO]").split(nombre).join("[REDACTADO]");
-  for (const palabra of palabras) {
-    const sinAcentos = palabra.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-    const patron = [...sinAcentos].map((c) => (ACENTOS[c] ? `[${ACENTOS[c]}]` : c)).join("");
-    limpio = limpio.replace(new RegExp(`(?<!\\p{L})${patron}(?!\\p{L})`, "giu"), "[REDACTADO]");
-  }
-  // Solo sobreviven la fecha del banco y un monto que ocupe su línea entera.
-  return limpio.replace(
-    /(\d{4}\/\d{2}\/\d{2}-\d{2}:\d{2}:\d{2}|^[^\S\n]*(?:USD|CRC|EUR|PAB)[^\S\n]*(?:\d{1,3}(?:,\d{3})+|\d{1,7})(?:\.\d{1,2})?[^\S\n]*$)|\d{4,}/gm,
-    (_todo, permitido) => permitido || "XXXX",
-  );
+// Falla CERRADO: todo lo que no es plantilla, fecha o monto sale como X (letra) o 9 (dígito).
+function anonimizarTexto(texto) {
+  return String(texto || "")
+    .normalize("NFC")
+    .replace(PERMITIDO_O_DATO, (_todo, permitido, letra) => permitido || (letra ? "X" : "9"));
 }
 
 function crearPrincipal(deps) {
@@ -162,7 +156,7 @@ function crearPrincipal(deps) {
   // Registra el cuerpo anonimizado para verificar el formato real de getPlainBody (13.2 T2).
   function capturarEjemplo(idMensaje) {
     if (!idMensaje) throw new Error("Falta idMensaje");
-    const texto = anonimizarTexto(gmail.leerMensaje({ id: idMensaje }).textoPlano, idMensaje);
+    const texto = anonimizarTexto(gmail.leerMensaje({ id: idMensaje }).textoPlano);
     logger.info(texto);
     return texto;
   }
