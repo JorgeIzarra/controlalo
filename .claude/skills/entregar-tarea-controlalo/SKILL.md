@@ -31,6 +31,8 @@ git diff --stat main...HEAD # solo tus rutas
 git status                  # limpio
 ```
 
+Al limpiar archivos temporales, escribe `rm` con rutas literales o con `"${VAR:?}"`. Un `rm` con `$VAR/*` abre un aviso de permiso que nadie contesta, y el comando entero no se ejecuta. Si en ese comando revertías un cambio temporal, el cambio se queda.
+
 Si `check.sh` falla por algo ajeno a tu tarea (por ejemplo, falta una herramienta en la máquina), repórtalo como bloqueo. No lo desactives, no lo saltes y no lo "arregles" fuera de tus rutas.
 
 ## Reporte (`worker_done`)
