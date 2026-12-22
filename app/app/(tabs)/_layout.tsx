@@ -31,6 +31,8 @@ export default function Pestanas() {
           name={name}
           options={{
             title,
+            // Sin esto, el lector de pantalla lee también el carácter del icono.
+            tabBarAccessibilityLabel: title,
             tabBarIcon: ({ color, size }) => (
               <MaterialCommunityIcons name={icono} color={color as string} size={size} />
             ),

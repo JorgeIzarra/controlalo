@@ -1,5 +1,5 @@
 // Lógica de los formularios, sin React. Nada de cálculos de negocio: esos vienen de la API.
-import type { CambioMovimiento, Movimiento, TipoMovimiento } from './api/tipos';
+import type { CambioLote, CambioMovimiento, Movimiento, TipoCoincidencia, TipoMovimiento } from './api/tipos';
 import { diaPanama } from './formato';
 
 export const SIN_CATEGORIA = 10;
@@ -49,4 +49,29 @@ export function cambiosDe(m: Movimiento, f: Formulario): CambioMovimiento | null
   if (nota !== m.nota) c.nota = nota;
   if (f.aplicarAlComercio && m.fuente !== 'manual' && c.categoriaId !== undefined) c.aplicarAlComercio = true;
   return Object.keys(c).length ? c : null;
+}
+
+/**
+ * Edición en lote: solo los ids que de verdad cambian, porque todo PATCH marca la clasificación como manual.
+ * Un movimiento en otra moneda no puede pasar a gasto y la API rechazaría el lote entero.
+ */
+export function loteDe(seleccion: Movimiento[], cambio: { categoriaId: number } | { tipo: TipoMovimiento }): CambioLote | null {
+  const ids = seleccion
+    .filter((m) => ('categoriaId' in cambio ? m.categoriaId !== cambio.categoriaId : m.tipo !== cambio.tipo && (cambio.tipo !== 'Gasto' || m.moneda === 'USD')))
+    .map((m) => m.id);
+  return ids.length ? { ids, ...cambio } : null;
+}
+
+/** Como la API (8.2): mayúsculas, sin acentos y espacios simples. */
+export const normalizar = (texto: string) =>
+  // shortcut: solo decodifica &amp;; si un patrón trae otras entidades HTML, la vista previa debe venir de la API.
+  texto.replace(/&amp;/gi, '&').normalize('NFD').replace(/\p{Mn}/gu, '').replace(/\s+/g, ' ').trim().toUpperCase();
+
+/** Los que contienen o son iguales al patrón. Qué regla gana lo decide la API al guardar. */
+export function coincidentes(movimientos: Movimiento[], patron: string, tipo: TipoCoincidencia) {
+  const p = normalizar(patron);
+  return movimientos.filter((m) => {
+    const comercio = m.comercioNormalizado ?? normalizar(m.comercio);
+    return p !== '' && (tipo === 'Exacto' ? comercio === p : comercio.includes(p));
+  });
 }

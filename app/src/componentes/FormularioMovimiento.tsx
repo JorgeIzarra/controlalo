@@ -73,9 +73,9 @@ export function FormularioMovimiento({ movimiento: m, categorias, alCerrar }: { 
 
       {manual ? (
         <>
-          <TextInput mode="outlined" label="Monto (USD)" value={monto} onChangeText={setMonto} keyboardType="decimal-pad" />
-          <TextInput mode="outlined" label="Comercio o descripción" value={comercio} onChangeText={setComercio} maxLength={200} />
-          <TextInput mode="outlined" label="Fecha (AAAA-MM-DD)" value={dia} onChangeText={setDia} maxLength={10} />
+          <TextInput mode="outlined" label="Monto (USD)" aria-label="Monto (USD)" value={monto} onChangeText={setMonto} keyboardType="decimal-pad" />
+          <TextInput mode="outlined" label="Comercio o descripción" aria-label="Comercio o descripción" value={comercio} onChangeText={setComercio} maxLength={200} />
+          <TextInput mode="outlined" label="Fecha (AAAA-MM-DD)" aria-label="Fecha (AAAA-MM-DD)" value={dia} onChangeText={setDia} maxLength={10} />
         </>
       ) : (
         <View style={{ gap: 2 }}>
@@ -111,7 +111,7 @@ export function FormularioMovimiento({ movimiento: m, categorias, alCerrar }: { 
       ) : null}
       {otraMoneda ? <Text variant="bodySmall">Solo los movimientos en USD pueden contar como gasto.</Text> : null}
 
-      <TextInput mode="outlined" label="Nota" value={nota} onChangeText={setNota} multiline maxLength={1000} />
+      <TextInput mode="outlined" label="Nota" aria-label="Nota" value={nota} onChangeText={setNota} multiline maxLength={1000} />
       <TextoError texto={invalido ?? error} />
       <Button mode="contained" loading={ocupado} disabled={ocupado} onPress={() => enviar()}>
         Guardar

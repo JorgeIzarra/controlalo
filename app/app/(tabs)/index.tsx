@@ -8,6 +8,7 @@ import { Text, TouchableRipple } from 'react-native-paper';
 import { api, type Resumen } from '../../src/api';
 import { Avisos } from '../../src/componentes/Avisos';
 import { Barra } from '../../src/componentes/Barra';
+import { ComparacionMeses } from '../../src/componentes/ComparacionMeses';
 import { Estado } from '../../src/componentes/Estado';
 import { Titulo } from '../../src/componentes/Titulo';
 import { useRecargar } from '../../src/datos';
@@ -43,6 +44,7 @@ export default function Inicio() {
           <Categorias r={data} estilo={amplio ? { flex: 1 } : undefined} />
         </View>
       ) : null}
+      {amplio ? <ComparacionMeses mes={mes} /> : null}
       {viendoAvisos ? <Avisos alCerrar={() => verAvisos(false)} /> : null}
     </ScrollView>
   );

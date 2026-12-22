@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { Platform, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Button, List, Text } from 'react-native-paper';
 
 import { api } from '../../src/api';
 import type { Categoria, Regla } from '../../src/api/tipos';
 import { Estado } from '../../src/componentes/Estado';
+import { Exportar } from '../../src/componentes/Exportar';
 import { FormularioCategoria } from '../../src/componentes/FormularioCategoria';
 import { FormularioRegla } from '../../src/componentes/FormularioRegla';
 import { Titulo } from '../../src/componentes/Titulo';
@@ -14,10 +15,12 @@ import { useRecargar } from '../../src/datos';
 import { useCerrarSesion } from '../../src/sesion/cerrar';
 import { leerToken } from '../../src/sesion/gestor';
 import { useSesion } from '../../src/sesion/useSesion';
-import { useColores } from '../../src/tema';
+import { ANCHO_AMPLIO, useColores } from '../../src/tema';
 
 export default function Ajustes() {
   const c = useColores();
+  // La descarga usa el navegador: una tableta también es ancha, pero no tiene `document`.
+  const conExportacion = useWindowDimensions().width >= ANCHO_AMPLIO && Platform.OS === 'web';
   const { token } = useSesion();
   const cerrar = useCerrarSesion();
   const categorias = useQuery({ queryKey: ['categorias'], queryFn: api.categorias });
@@ -70,6 +73,12 @@ export default function Ajustes() {
           <List.Item key={r.id} title={r.patron} description={describir(r)} accessibilityRole="button" onPress={() => abrirRegla(r)} />
         ))}
       </Seccion>
+
+      {conExportacion ? (
+        <Seccion titulo="Exportar datos">
+          <Exportar />
+        </Seccion>
+      ) : null}
 
       {categoria !== undefined ? <FormularioCategoria categoria={categoria} alCerrar={() => abrirCategoria(undefined)} /> : null}
       {regla !== undefined ? (

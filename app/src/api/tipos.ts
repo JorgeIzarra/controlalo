@@ -42,6 +42,8 @@ interface DatosMovimiento {
   fuente: 'bac' | 'manual';
   fechaUtc: string;
   comercio: string;
+  /** La API lo envía; los datos simulados no. */
+  comercioNormalizado?: string;
   monto: number;
   moneda: string;
   ultimos4: string | null;

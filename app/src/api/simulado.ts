@@ -1,5 +1,6 @@
 // Modo simulado: datos inventados, sin red ni backend.
-import { diaPanama } from '../formato';
+import { diaPanama, moverMes } from '../formato';
+import { coincidentes } from '../logica';
 import { mesActual } from '../mes';
 import { ErrorApi, type Api } from './cliente';
 import type * as T from './tipos';
@@ -54,6 +55,27 @@ let movimientos: T.Movimiento[] = [
   { ...base, id: 12, fechaUtc: fecha(15), comercio: 'INTERNET DE PRUEBA', monto: 45, categoriaId: 6 },
   { ...base, id: 13, fechaUtc: fecha(17), comercio: 'FONDA DE EJEMPLO', monto: 12.5, categoriaId: 1 },
 ];
+
+// Cinco meses anteriores, para la comparación de la web.
+const PASADOS: [comercio: string, categoriaId: number, montos: number[]][] = [
+  ['RESTAURANTE EJEMPLO', 1, [132.4, 158.2, 121.75, 176.3, 149.9]],
+  ['SUPER EJEMPLO', 2, [262.1, 241.55, 288.4, 255.0, 301.2]],
+  ['GASOLINERA DE PRUEBA', 3, [88.0, 102.5, 95.25, 110.0, 84.75]],
+  ['TEATRO FICTICIO', 4, [40.0, 72.0, 0, 55.5, 66.0]],
+  ['INTERNET DE PRUEBA', 6, [45, 45, 45, 45, 45]],
+];
+movimientos.push(
+  ...[1, 2, 3, 4, 5].flatMap((atras) =>
+    PASADOS.filter(([, , montos]) => montos[5 - atras] > 0).map(([comercio, categoriaId, montos], i) => ({
+      ...base,
+      id: atras * 100 + i,
+      fechaUtc: `${moverMes(mes, -atras)}-${String(20 - i).padStart(2, '0')}T17:00:00Z`,
+      comercio,
+      monto: montos[5 - atras],
+      categoriaId,
+    })),
+  ),
+);
 
 /** Clave 0 = global. */
 const presupuestos = new Map<number, number | null>([[0, 900], [1, 180], [2, 280], [3, 120], [4, 75]]);
@@ -202,6 +224,16 @@ export const apiSimulada: Api = {
   crearRegla: async ({ aplicarAExistentes, ...r }) => {
     const nueva = { ...r, id: siguienteId(reglas) };
     reglas = [...reglas, nueva];
+    // Sin prioridades entre reglas: esas las decide Core.
+    if (aplicarAExistentes) {
+      const afectados = new Set(coincidentes(movimientos, r.patron, r.tipoCoincidencia).filter((x) => !x.clasificacionManual).map((x) => x.id));
+      movimientos = movimientos.map((x): T.Movimiento => {
+        if (!afectados.has(x.id)) return x;
+        return r.accion === 'Categoria'
+          ? { ...x, tipo: 'Gasto', categoriaId: r.categoriaId ?? SIN_CATEGORIA, motivoExclusion: null }
+          : { ...x, tipo: 'Excluido', categoriaId: null, motivoExclusion: r.motivoExclusion ?? 'Excluido por regla' };
+      });
+    }
     return nueva;
   },
   borrarRegla: async (id) => {

@@ -85,7 +85,7 @@ function Editar({ fila, alCerrar }: { fila: Fila; alCerrar: () => void }) {
 
   return (
     <Hoja titulo={fila.nombre} ocupado={ocupado} alCerrar={alCerrar}>
-      <TextInput mode="outlined" label="Monto mensual (USD)" value={texto} onChangeText={setTexto} keyboardType="decimal-pad" autoFocus />
+      <TextInput mode="outlined" label="Monto mensual (USD)" aria-label="Monto mensual (USD)" value={texto} onChangeText={setTexto} keyboardType="decimal-pad" autoFocus />
       <TextoError texto={invalido ?? error} />
       <Button
         mode="contained"

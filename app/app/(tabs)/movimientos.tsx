@@ -8,6 +8,7 @@ import { Button, Chip, FAB, IconButton, Menu, Searchbar, Text, TouchableRipple }
 import { api, type Categoria, type Movimiento, type TipoMovimiento } from '../../src/api';
 import { Estado } from '../../src/componentes/Estado';
 import { FormularioMovimiento } from '../../src/componentes/FormularioMovimiento';
+import { TablaMovimientos } from '../../src/componentes/TablaMovimientos';
 import { Titulo } from '../../src/componentes/Titulo';
 import { mensajeDe, useRecargar } from '../../src/datos';
 import { diaPanama, dinero, etiquetaDia, moverMes, nombreMes } from '../../src/formato';
@@ -69,45 +70,16 @@ export default function Movimientos() {
     dias.set(dia, [...(dias.get(dia) ?? []), m]);
   }
   const secciones = [...dias].map(([dia, datos]) => ({ dia, data: datos }));
-  const columna = { width: '100%' as const, maxWidth: 760, alignSelf: 'center' as const };
+  const columna = { width: '100%' as const, maxWidth: amplio ? 1200 : 760, alignSelf: 'center' as const };
 
-  return (
-    <View style={{ flex: 1, backgroundColor: c.background }}>
-      <View style={[columna, { paddingHorizontal: 16, gap: 8, paddingBottom: 8 }]}>
-        <Titulo texto="Movimientos" />
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <IconButton icon="chevron-left" accessibilityLabel="Mes anterior" onPress={() => setMes(moverMes(mes, -1))} />
-          <Text variant="titleMedium">{nombreMes(mes)}</Text>
-          <IconButton icon="chevron-right" accessibilityLabel="Mes siguiente" onPress={() => setMes(moverMes(mes, 1))} />
-        </View>
-        <Searchbar placeholder="Buscar comercio o nota" value={texto} onChangeText={setTexto} searchAccessibilityLabel="Buscar" clearAccessibilityLabel="Borrar búsqueda" elevation={0} style={{ backgroundColor: c.surface }} />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Filtro nombre="Categoría" valor={categoriaId} alElegir={setCategoria} opciones={categorias.map((x) => ({ valor: x.id, texto: x.nombre }))} />
-          <Chip icon="eye-check-outline" mode={porRevisar ? 'flat' : 'outlined'} selected={porRevisar} onPress={() => router.setParams({ porRevisar: porRevisar ? '' : '1' })}>
-            Por revisar
-          </Chip>
-          <Filtro nombre="Tipo" valor={tipo} alElegir={setTipo} opciones={[{ valor: 'Gasto', texto: 'Gasto' }, { valor: 'Excluido', texto: 'Excluido' }]} />
-        </View>
-      </View>
-      <SectionList
-        sections={secciones}
-        keyExtractor={(m) => String(m.id)}
-        refreshControl={<RefreshControl refreshing={deslizando} onRefresh={alDeslizar} />}
-        // Tras un error no se reintenta solo al desplazarse: lo decide el usuario con el botón.
-        onEndReached={() => {
-          if (!consulta.error) cargarMas();
-        }}
-        // Margen para que el botón flotante no tape el último movimiento.
-        contentContainerStyle={[columna, { paddingHorizontal: 16, paddingBottom: 112 }]}
-        ListHeaderComponent={
-          <>
+  const cabecera = (
+    <>
             {consultaCategorias.error ? <Estado consulta={consultaCategorias} /> : null}
             {/* El fallo de "Cargar más" se muestra al pie, donde está el botón. */}
             {consulta.isFetchNextPageError ? null : <Estado consulta={consulta} />}
           </>
-        }
-        ListFooterComponent={
-          consulta.hasNextPage ? (
+  );
+  const pie = consulta.hasNextPage ? (
             <View style={{ paddingTop: 8, gap: 4 }}>
               {consulta.isFetchNextPageError ? (
                 <Text accessibilityRole="alert" style={{ color: c.error, textAlign: 'center' }}>
@@ -118,8 +90,64 @@ export default function Movimientos() {
                 {consulta.isFetchNextPageError ? 'Reintentar' : 'Cargar más'}
               </Button>
             </View>
-          ) : undefined
-        }
+          ) : undefined;
+  const vacio = consulta.data ? (
+            <Text variant="bodyLarge" style={{ textAlign: 'center', paddingVertical: 32 }}>
+              {filtrando ? 'Nada coincide con estos filtros.' : 'No hay movimientos este mes. Usa "Agregar gasto" para anotar uno.'}
+            </Text>
+          ) : undefined;
+  const refresco = <RefreshControl refreshing={deslizando} onRefresh={alDeslizar} />;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      <View style={[columna, { paddingHorizontal: 16, gap: 8, paddingBottom: 8 }]}>
+        <Titulo texto="Movimientos">
+          {amplio ? (
+            <Button mode="contained" icon="plus" onPress={() => abrir(null)}>
+              Agregar gasto
+            </Button>
+          ) : null}
+        </Titulo>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: amplio ? 'flex-start' : 'space-between' }}>
+          <IconButton icon="chevron-left" accessibilityLabel="Mes anterior" onPress={() => setMes(moverMes(mes, -1))} />
+          <Text variant="titleMedium">{nombreMes(mes)}</Text>
+          <IconButton icon="chevron-right" accessibilityLabel="Mes siguiente" onPress={() => setMes(moverMes(mes, 1))} />
+        </View>
+        <Searchbar placeholder="Buscar comercio o nota" aria-label="Buscar comercio o nota" value={texto} onChangeText={setTexto} searchAccessibilityLabel="Buscar" clearAccessibilityLabel="Borrar búsqueda" elevation={0} style={{ backgroundColor: c.surface }} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <Filtro nombre="Categoría" valor={categoriaId} alElegir={setCategoria} opciones={categorias.map((x) => ({ valor: x.id, texto: x.nombre }))} />
+          <Chip icon="eye-check-outline" mode={porRevisar ? 'flat' : 'outlined'} selected={porRevisar} onPress={() => router.setParams({ porRevisar: porRevisar ? '' : '1' })}>
+            Por revisar
+          </Chip>
+          <Filtro nombre="Tipo" valor={tipo} alElegir={setTipo} opciones={[{ valor: 'Gasto', texto: 'Gasto' }, { valor: 'Excluido', texto: 'Excluido' }]} />
+        </View>
+      </View>
+      {amplio ? (
+        <TablaMovimientos
+          key={JSON.stringify(filtro)}
+          elementos={elementos}
+          categorias={categorias}
+          alAbrir={abrir}
+          estilo={columna}
+          cabecera={cabecera}
+          pie={pie}
+          vacio={vacio}
+          refresco={refresco}
+        />
+      ) : (
+        <>
+      <SectionList
+        sections={secciones}
+        keyExtractor={(m) => String(m.id)}
+        refreshControl={refresco}
+        // Tras un error no se reintenta solo al desplazarse: lo decide el usuario con el botón.
+        onEndReached={() => {
+          if (!consulta.error) cargarMas();
+        }}
+        // Margen para que el botón flotante no tape el último movimiento.
+        contentContainerStyle={[columna, { paddingHorizontal: 16, paddingBottom: 112 }]}
+        ListHeaderComponent={cabecera}
+        ListFooterComponent={pie}
         renderSectionHeader={({ section }) => (
           <Text variant="labelLarge" accessibilityRole="header" style={{ color: c.onSurfaceVariant, backgroundColor: c.background, paddingVertical: 8 }}>
             {etiquetaDia(section.dia)}
@@ -128,15 +156,11 @@ export default function Movimientos() {
         renderItem={({ item, index, section }) => (
           <Fila m={item} categorias={categorias} primera={index === 0} ultima={index === section.data.length - 1} alAbrir={() => abrir(item)} />
         )}
-        ListEmptyComponent={
-          consulta.data ? (
-            <Text variant="bodyLarge" style={{ textAlign: 'center', paddingVertical: 32 }}>
-              {filtrando ? 'Nada coincide con estos filtros.' : 'No hay movimientos este mes. Usa "Agregar gasto" para anotar uno.'}
-            </Text>
-          ) : undefined
-        }
+        ListEmptyComponent={vacio}
       />
       <FAB icon="plus" label="Agregar gasto" onPress={() => abrir(null)} style={{ position: 'absolute', right: amplio ? 32 : 16, bottom: amplio ? 32 : 16, backgroundColor: c.primary }} color={c.onPrimary} />
+        </>
+      )}
       {abierto !== undefined ? <FormularioMovimiento movimiento={abierto} categorias={categorias} alCerrar={() => abrir(undefined)} /> : null}
     </View>
   );
