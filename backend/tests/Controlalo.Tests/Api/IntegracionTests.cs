@@ -28,6 +28,30 @@ public class IntegracionTests
         ["bankTimeText"] = "2026/03/10-13:20:05",
     };
 
+    [Fact]
+    public async Task Quitar_el_presupuesto_global_guarda_null_desde_su_mes_sin_tocar_los_anteriores()
+    {
+        await using var api = ApiDePrueba.ConContenedores();
+        await api.Usuario(Put, "/api/presupuestos",
+            new { categoriaId = (int?)null, montoMensual = 100m, vigenteDesde = "2026-01" }, HttpStatusCode.NoContent);
+        await api.Usuario(Put, "/api/presupuestos",
+            new { categoriaId = (int?)null, montoMensual = (decimal?)null, vigenteDesde = "2026-03" }, HttpStatusCode.NoContent);
+
+        var guardado = await api.Base(db => db.Presupuestos.SingleAsync(
+            p => p.CategoriaId == null && p.VigenteDesde == new DateOnly(2026, 3, 1)));
+        Assert.Null(guardado.MontoMensual);
+
+        foreach (var mes in new[] { "2026-03", "2026-04" })
+        {
+            var sin = await api.Usuario(Get, "/api/resumen?mes=" + mes);
+            foreach (var campo in new[] { "presupuesto", "restante", "porcentajeUsado" })
+                Assert.Equal(JsonValueKind.Null, sin.GetProperty(campo).ValueKind);
+        }
+        var antes = await api.Usuario(Get, "/api/resumen?mes=2026-02");
+        Assert.Equal((100m, 100m, 0m), (antes.GetProperty("presupuesto").GetDecimal(),
+            antes.GetProperty("restante").GetDecimal(), antes.GetProperty("porcentajeUsado").GetDecimal()));
+    }
+
     private static async Task<JsonElement> Ingerir(ApiDePrueba api, params object[] lote)
     {
         var r = await api.Pedir(Post, "/api/ingest/bac", lote, clave: ApiDePrueba.Clave);
