@@ -98,9 +98,9 @@ function Editar({ fila, alCerrar }: { fila: Fila; alCerrar: () => void }) {
         }}>
         Guardar
       </Button>
-      {fila.categoriaId !== null && fila.monto !== null ? (
+      {fila.monto !== null ? (
         <Button disabled={ocupado} onPress={() => enviar(null)}>
-          Quitar límite
+          {fila.categoriaId === null ? 'Quitar presupuesto' : 'Quitar límite'}
         </Button>
       ) : null}
     </Hoja>

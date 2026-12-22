@@ -144,7 +144,7 @@ export default function Movimientos() {
 
 function Filtro<V extends string | number>({ nombre, valor, opciones, alElegir }: { nombre: string; valor?: V; opciones: { valor: V; texto: string }[]; alElegir: (v?: V) => void }) {
   const [abierto, setAbierto] = useState(false);
-  const [usado, setUsado] = useState(false);
+  const [usado, setUsado] = useState(0);
   const elegir = (v?: V) => {
     setAbierto(false);
     alElegir(v);
@@ -155,16 +155,17 @@ function Filtro<V extends string | number>({ nombre, valor, opciones, alElegir }
       mode={valor === undefined ? 'outlined' : 'flat'}
       selected={valor !== undefined}
       onPress={() => {
-        setUsado(true);
+        setUsado(usado + 1);
         setAbierto(true);
       }}>
       {opciones.find((o) => o.valor === valor)?.texto ?? nombre}
     </Chip>
   );
   // El Menu de Paper enfoca su ancla al montarse cerrado: se monta al primer uso.
+  // Uno nuevo por apertura: si se reabre durante la animación de cierre, el anterior se desmonta y ya no abre.
   if (!usado) return chip;
   return (
-    <Menu visible={abierto} onDismiss={() => setAbierto(false)} overlayAccessibilityLabel="Cerrar menú" anchor={chip}>
+    <Menu key={usado} visible={abierto} onDismiss={() => setAbierto(false)} overlayAccessibilityLabel="Cerrar menú" anchor={chip}>
       <Menu.Item title="Todos" onPress={() => elegir(undefined)} />
       {opciones.map((o) => (
         <Menu.Item key={o.valor} title={o.texto} onPress={() => elegir(o.valor)} />

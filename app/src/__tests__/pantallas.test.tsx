@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
-import { Button, Chip, PaperProvider, TextInput } from 'react-native-paper';
+import { Button, Chip, Menu, PaperProvider, TextInput } from 'react-native-paper';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import Movimientos from '../../app/(tabs)/movimientos';
@@ -73,4 +73,19 @@ test('si falla la página 2, el botón del pie reintenta', async () => {
   await pulsar('Reintentar');
   expect(movimientos.mock.calls.map(([f]) => f?.pagina)).toEqual([1, 2, 2]);
   expect(boton('Reintentar')).toBeUndefined();
+});
+
+test('un filtro reabierto enseguida de cerrarlo vuelve a abrir', async () => {
+  jest.mocked(api.movimientos).mockResolvedValue({ elementos: [], total: 0, pagina: 1, tamano: 50 });
+  await montar(<Movimientos />);
+  const dormir = (ms: number) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+  const tocarTipo = () => act(async () => pantalla.root.findAllByType(Chip).find((c) => c.props.children === 'Tipo')!.props.onPress());
+  const opciones = () => pantalla.root.findAllByType(Menu.Item);
+  await tocarTipo();
+  await dormir(400);
+  await act(async () => opciones()[0].props.onPress());
+  await tocarTipo();
+  // Pasada la animación de cierre (250 ms), el menú sigue abierto.
+  await dormir(600);
+  expect(opciones().map((o) => o.props.title)).toEqual(['Todos', 'Gasto', 'Excluido']);
 });
