@@ -261,6 +261,53 @@ public class IntegracionTests
     }
 
     [Fact]
+    public async Task Filtra_por_revisar_y_lo_combina_con_los_demas_filtros()
+    {
+        await using var api = ApiDePrueba.ConContenedores();
+        await Ingerir(api,
+            Compra("pendiente-marzo", "UBER * PENDING", 4.10m, recibido: "2026-03-10T19:20:12Z"),
+            Compra("normal-marzo", "TIENDA EJEMPLO", 8.40m, recibido: "2026-03-11T19:20:12Z"),
+            Compra("pendiente-euro", "TIENDA EURO PENDING", 15m, moneda: "EUR", recibido: "2026-03-12T15:00:00Z"),
+            Compra("pendiente-abril", "COMERCIO * PENDING", 2m, recibido: "2026-04-02T15:00:00Z"),
+            Compra("normal-abril", "PANADERIA EJEMPLO", 3m, recibido: "2026-04-03T15:00:00Z"));
+
+        // Ausente: no filtra.
+        Assert.Equal(5, (await Movimientos(api)).Count);
+
+        var revisar = await Movimientos(api, "?porRevisar=true");
+        Assert.Equal(["COMERCIO * PENDING", "TIENDA EURO PENDING", "UBER * PENDING"],
+            revisar.Select(m => Texto(m, "comercio")).Order());
+        Assert.All(revisar, m => Assert.True(m.GetProperty("porRevisar").GetBoolean()));
+
+        var confirmados = await Movimientos(api, "?porRevisar=false");
+        Assert.Equal(["PANADERIA EJEMPLO", "TIENDA EJEMPLO"], confirmados.Select(m => Texto(m, "comercio")).Order());
+        Assert.All(confirmados, m => Assert.False(m.GetProperty("porRevisar").GetBoolean()));
+
+        // Combinado con mes, tipo, categoriaId y q.
+        Assert.Equal(["TIENDA EURO PENDING", "UBER * PENDING"],
+            (await Movimientos(api, "?mes=2026-03&porRevisar=true")).Select(m => Texto(m, "comercio")).Order());
+        Assert.Equal(["TIENDA EJEMPLO"],
+            (await Movimientos(api, "?mes=2026-03&porRevisar=false")).Select(m => Texto(m, "comercio")));
+        Assert.Equal(["UBER * PENDING"],
+            (await Movimientos(api, "?porRevisar=true&tipo=Gasto&categoriaId=3&q=uber")).Select(m => Texto(m, "comercio")));
+        Assert.Equal(["TIENDA EURO PENDING"],
+            (await Movimientos(api, "?porRevisar=true&tipo=Excluido")).Select(m => Texto(m, "comercio")));
+
+        // Combinado con la paginación: el total cuenta solo los filtrados.
+        var pagina = await api.Usuario(Get, "/api/movimientos?porRevisar=true&tamano=2&pagina=2");
+        Assert.Equal((3, 1), (pagina.GetProperty("total").GetInt32(), pagina.GetProperty("elementos").GetArrayLength()));
+        Assert.Equal("UBER * PENDING", Texto(Assert.Single(pagina.GetProperty("elementos").EnumerateArray()), "comercio"));
+
+        // Cualquier otro valor es un 400 con problem+json.
+        foreach (var invalido in new[] { "1", "si", "True", "false%20" })
+        {
+            var r = await api.Pedir(Get, $"/api/movimientos?porRevisar={invalido}", token: ApiDePrueba.Token());
+            Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+            Assert.Equal("application/problem+json", r.Content.Headers.ContentType!.MediaType);
+        }
+    }
+
+    [Fact]
     public async Task Solo_se_borran_y_reescriben_los_manuales()
     {
         await using var api = ApiDePrueba.ConContenedores();

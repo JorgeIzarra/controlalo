@@ -53,6 +53,16 @@ public class FuncionesMovimientos(ControlaloDb db)
             };
             consulta = consulta.Where(m => m.Tipo == tipo);
         }
+        if (req.Query["porRevisar"].ToString() is { Length: > 0 } revisar)
+        {
+            var porRevisar = revisar switch
+            {
+                "true" => true,
+                "false" => false,
+                _ => throw new Fallo(400, "El parámetro porRevisar debe ser true o false."),
+            };
+            consulta = consulta.Where(m => m.PorRevisar == porRevisar);
+        }
         if (req.Query["q"].ToString().Trim() is { Length: > 0 } q)
         {
             var normalizado = Comercios.Normalizar(q);
