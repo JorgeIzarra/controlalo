@@ -63,7 +63,14 @@ public class IntegracionTests
         await Ingerir(api, Compra("manual", "PANADERIA SOL", recibido: "2026-03-02T12:00:00Z"), Compra("otro", "FERRETERIA"));
         var sol = (await Movimientos(api, "?q=SOL")).Single();
         await api.Usuario(Patch, $"/api/movimientos/{Id(sol)}", new { categoriaId = 5 });
+        // Ya está en Comida por la regla inicial: coincide, pero no cambiaría.
+        await Ingerir(api, Compra("uber", "UBER EATS"));
+        await Movimientos(api);
         var antes = await Foto(api);
+
+        var yaEsta = await api.Usuario(Post, "/api/reglas/vista-previa",
+            new { patron = "UBER", tipoCoincidencia = "Contiene", accion = "Categoria", categoriaId = 1 });
+        Assert.Equal((0, 0), (yaEsta.GetProperty("total").GetInt32(), yaEsta.GetProperty("cambios").GetArrayLength()));
 
         var r = await api.Usuario(Post, "/api/reglas/vista-previa",
             new { patron = "panadería", tipoCoincidencia = "Contiene", accion = "Categoria", categoriaId = 1, aplicarAExistentes = true });
@@ -92,6 +99,31 @@ public class IntegracionTests
             new { patron = "x", tipoCoincidencia = "Contiene", accion = "Excluir" });
         Assert.Equal(HttpStatusCode.Unauthorized, sinToken.StatusCode);
     }
+
+    [Fact]
+    public async Task La_vista_previa_coincide_con_lo_que_aplica_la_regla_al_competir_con_las_existentes()
+    {
+        await using var api = ApiDePrueba.ConContenedores();
+        await Ingerir(api, Compra("corta", "UBER EATS"), Compra("larga", "UBER EATS PANAMA"),
+            Compra("mas", "UBER EATS PANAMA NORTE"), Compra("exacta", "UBER EATS PANAMA SUR"));
+        await api.Usuario(Post, "/api/reglas",
+            new { patron = "UBER EATS PANAMA SUR", tipoCoincidencia = "Exacto", accion = "Categoria", categoriaId = 2, aplicarAExistentes = true },
+            HttpStatusCode.Created);
+        var antes = await Clasificados(api);
+        // Gana a "UBER EATS" por más larga y pierde contra la Exacto.
+        var regla = new { patron = "UBER EATS PANAMA", tipoCoincidencia = "Contiene", accion = "Categoria", categoriaId = 5, aplicarAExistentes = true };
+
+        var previa = (await api.Usuario(Post, "/api/reglas/vista-previa", regla)).GetProperty("cambios").EnumerateArray()
+            .ToDictionary(Id, c => (Texto(c, "tipoDespues"), c.GetProperty("categoriaIdDespues").GetInt32()));
+        await api.Usuario(Post, "/api/reglas", regla, HttpStatusCode.Created);
+
+        var aplicados = (await Clasificados(api)).Where(m => m.Value != antes[m.Key]).ToDictionary();
+        Assert.Equal(2, aplicados.Count);
+        Assert.Equal(aplicados.OrderBy(m => m.Key), previa.OrderBy(m => m.Key));
+    }
+
+    private static async Task<Dictionary<int, (string?, int)>> Clasificados(ApiDePrueba api) =>
+        (await Movimientos(api)).ToDictionary(Id, m => (Texto(m, "tipo"), m.GetProperty("categoriaId").GetInt32()));
 
     private static Task<string> Foto(ApiDePrueba api) => api.Base(async db => JsonSerializer.Serialize(new
     {
