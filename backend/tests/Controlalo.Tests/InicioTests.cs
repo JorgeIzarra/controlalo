@@ -103,6 +103,19 @@ public class InicioTests
     }
 
     [Fact]
+    public void CadaCategoriaUsaSuGastoYSuLimite()
+    {
+        var r = Calcular(
+            [Gasto(85m), Gasto(10m, categoriaId: 3)],
+            [new(null, 1000m, Marzo), new(1, 100m, Marzo), new(3, 50m, Marzo)]);
+
+        Assert.Equal(Aviso.Ninguno, r.Aviso);
+        Assert.Equal(
+            [new(1, 85m, 100m, 85m, Aviso.Al80), new(3, 10m, 50m, 20m, Aviso.Ninguno)],
+            r.Categorias);
+    }
+
+    [Fact]
     public void CategoriasConGastoOConLimite()
     {
         var r = Calcular([Gasto(10m, categoriaId: null)], [new(3, 50m, Marzo)]);
