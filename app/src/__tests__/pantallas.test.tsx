@@ -26,6 +26,9 @@ const banco: Movimiento = {
 // Paper no resuelve su librería de iconos bajo Jest y lo avisa en cada render.
 jest.spyOn(console, 'warn').mockImplementation(() => {});
 
+// El primer render con la caché fría pasa de los 5 s por defecto.
+jest.setTimeout(30_000);
+
 let pantalla: ReactTestRenderer;
 const esperar = () => act(async () => void (await new Promise((r) => setTimeout(r, 20))));
 const boton = (texto: string) => pantalla.root.findAllByType(Button).find((b) => b.props.children === texto);
