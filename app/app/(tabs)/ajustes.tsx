@@ -14,9 +14,16 @@ export default function Ajustes() {
   const consultas = useQueryClient();
 
   async function cerrar() {
-    await sesion.expirar();
-    await consultas.resetQueries();
-    await cerrarGoogle();
+    // Google primero: una renovación en vuelo no debe reabrir la sesión.
+    try {
+      await cerrarGoogle();
+    } catch {
+      // La sesión local se cierra igual.
+    } finally {
+      await sesion.expirar();
+      consultas.getMutationCache().clear();
+      await consultas.resetQueries();
+    }
   }
 
   return (

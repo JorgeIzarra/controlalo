@@ -1,4 +1,4 @@
-// Web: Google Identity Services. Android usa google.android.ts.
+// Web: Google Identity Services. Android usa google.android.tsx.
 import { useEffect, useRef } from 'react';
 
 import { config } from '../config';
@@ -9,17 +9,33 @@ interface Momento {
   getDismissedReason(): string;
 }
 
+interface Credencial {
+  credential: string;
+  /** 'btn…' = el usuario pulsó el botón. */
+  select_by?: string;
+}
+
 interface Gis {
-  initialize(o: { client_id: string; auto_select: boolean; callback: (r: { credential: string }) => void }): void;
+  initialize(o: { client_id: string; auto_select: boolean; callback: (r: Credencial) => void }): void;
   prompt(f: (m: Momento) => void): void;
   renderButton(el: unknown, o: Record<string, string>): void;
   disableAutoSelect(): void;
+  cancel(): void;
 }
 
 const gis = () => (globalThis as { google?: { accounts: { id: Gis } } }).google?.accounts.id;
 
 let carga: Promise<Gis> | null = null;
 let recibir: (token: string) => void = () => {};
+// El callback de GIS es uno solo: tras cerrar sesión, solo el botón puede volver a entrar.
+let cierres = 0;
+let cerrado = false;
+
+function alRecibir({ credential, select_by }: Credencial) {
+  if (cerrado && !select_by?.startsWith('btn')) return;
+  cerrado = false;
+  recibir(credential);
+}
 
 function cargar() {
   return (carga ??= new Promise<Gis>((resolve, reject) => {
@@ -29,7 +45,7 @@ function cargar() {
     s.onload = () => {
       const g = gis()!;
       // Sin scopes adicionales: solo la identidad del ID token.
-      g.initialize({ client_id: config.googleWebClientId, auto_select: true, callback: (r) => recibir(r.credential) });
+      g.initialize({ client_id: config.googleWebClientId, auto_select: true, callback: alRecibir });
       resolve(g);
     };
     s.onerror = () => {
@@ -43,7 +59,9 @@ function cargar() {
 
 /** `tarde` recibe el token si el usuario elige la cuenta después de la espera. */
 export async function renovarConGoogle(tarde: (token: string) => void): Promise<string | null> {
+  const antes = cierres;
   const g = await cargar();
+  if (antes !== cierres) return null;
   return new Promise((resolve) => {
     let resuelto = false;
     const terminar = (token: string | null) => {
@@ -63,7 +81,10 @@ export async function renovarConGoogle(tarde: (token: string) => void): Promise<
 }
 
 export async function cerrarGoogle() {
+  cierres++;
+  cerrado = true;
   gis()?.disableAutoSelect();
+  gis()?.cancel();
 }
 
 export function BotonGoogle({ alEntrar, alFallar }: { alEntrar: (token: string) => void; alFallar: (e: unknown) => void }) {
