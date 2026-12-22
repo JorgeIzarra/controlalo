@@ -4,10 +4,10 @@ import { useWindowDimensions, View } from 'react-native';
 import { Button, Checkbox, SegmentedButtons, Text, TextInput } from 'react-native-paper';
 
 import { api } from '../api';
-import type { AccionRegla, Categoria, Movimiento, Regla, TipoCoincidencia } from '../api/tipos';
+import { ErrorApi } from '../api/cliente';
+import type { AccionRegla, Categoria, Regla, ReglaNueva, TipoCoincidencia, TipoMovimiento } from '../api/tipos';
 import { useGuardar } from '../datos';
 import { diaPanama, dinero } from '../formato';
-import { coincidentes } from '../logica';
 import { ANCHO_AMPLIO, useColores } from '../tema';
 import { BotonPeligro, ElegirCategoria, TextoError } from './Campos';
 import { Estado } from './Estado';
@@ -35,20 +35,19 @@ export function FormularioRegla({ regla, descripcion, categorias, alCerrar }: { 
       </Hoja>
     );
 
+  const falta = !patron.trim() ? 'Escribe el texto del comercio.' : accion === 'Categoria' && categoriaId === null ? 'Elige una categoría.' : null;
+  const nueva: ReglaNueva = {
+    patron: patron.trim(),
+    tipoCoincidencia,
+    accion,
+    categoriaId: accion === 'Categoria' ? categoriaId : null,
+    motivoExclusion: accion === 'Excluir' ? motivo.trim() || null : null,
+  };
+
   function crear() {
-    const falta = !patron.trim() ? 'Escribe el texto del comercio.' : accion === 'Categoria' && categoriaId === null ? 'Elige una categoría.' : null;
     setInvalido(falta);
     if (falta) return;
-    guardar(() =>
-      api.crearRegla({
-        patron: patron.trim(),
-        tipoCoincidencia,
-        accion,
-        categoriaId: accion === 'Categoria' ? categoriaId : null,
-        motivoExclusion: accion === 'Excluir' ? motivo.trim() || null : null,
-        aplicarAExistentes,
-      }),
-    );
+    guardar(() => api.crearRegla({ ...nueva, aplicarAExistentes }));
   }
 
   return (
@@ -68,7 +67,7 @@ export function FormularioRegla({ regla, descripcion, categorias, alCerrar }: { 
         position="leading"
         labelStyle={{ textAlign: 'left' }}
       />
-      {amplio ? <VistaPrevia patron={patron.trim()} tipo={tipoCoincidencia} aplicar={aplicarAExistentes} categorias={categorias} /> : null}
+      {amplio ? <VistaPrevia regla={falta ? null : nueva} aplicar={aplicarAExistentes} categorias={categorias} /> : null}
       <TextoError texto={invalido ?? error} />
       <Button mode="contained" loading={ocupado} disabled={ocupado} onPress={crear}>
         Guardar
@@ -77,52 +76,46 @@ export function FormularioRegla({ regla, descripcion, categorias, alCerrar }: { 
   );
 }
 
-/** Todas las páginas de la búsqueda, sin filtro de mes: la regla alcanza a todo el historial. */
-async function buscarTodos(q: string) {
-  const todos: Movimiento[] = [];
-  for (let pagina = 1; ; pagina++) {
-    const r = await api.movimientos({ q, pagina, tamano: 200 });
-    todos.push(...r.elementos);
-    if (todos.length >= r.total || r.elementos.length === 0) return todos;
-  }
-}
-
-const MAXIMO_VISIBLE = 50;
-
-/** Se consulta al pulsar el botón, no en cada tecla (cuota de la base, 9.6). */
-function VistaPrevia({ patron, tipo, aplicar, categorias }: { patron: string; tipo: TipoCoincidencia; aplicar: boolean; categorias: Categoria[] }) {
+/** Se consulta al pulsar el botón, no en cada tecla (cuota de la base, 9.6). `regla` null = formulario incompleto. */
+function VistaPrevia({ regla, aplicar, categorias }: { regla: ReglaNueva | null; aplicar: boolean; categorias: Categoria[] }) {
   const c = useColores();
-  const [buscado, buscar] = useState('');
-  const vigente = patron !== '' && buscado === patron;
-  const consulta = useQuery({ queryKey: ['vistaPrevia', buscado], queryFn: () => buscarTodos(buscado), enabled: vigente });
-  const lista = vigente && consulta.data ? coincidentes(consulta.data, patron, tipo) : null;
-  const manuales = lista?.filter((m) => m.clasificacionManual).length ?? 0;
+  const [pedida, pedir] = useState<ReglaNueva | null>(null);
+  // Si el formulario cambió, el resultado anterior ya no vale.
+  const vigente = pedida !== null && JSON.stringify(pedida) === JSON.stringify(regla);
+  const consulta = useQuery({ queryKey: ['vistaPrevia', pedida], queryFn: () => api.vistaPreviaRegla(pedida!), enabled: vigente });
+  const noDisponible = consulta.error instanceof ErrorApi && consulta.error.estado === 404;
+  const data = vigente && !noDisponible ? consulta.data : undefined;
+  const clase = (tipo: TipoMovimiento, id: number | null) => (tipo === 'Excluido' ? 'Excluido' : categorias.find((x) => x.id === id)?.nombre ?? 'Sin categoría');
 
   return (
     <View style={{ gap: 8 }}>
-      <Button mode="outlined" icon="eye-outline" disabled={!patron} onPress={() => (vigente ? void consulta.refetch() : buscar(patron))}>
-        Ver movimientos que coinciden
+      <Button mode="outlined" icon="eye-outline" disabled={!regla} onPress={() => (vigente ? void consulta.refetch() : pedir(regla))}>
+        Ver qué cambiaría
       </Button>
-      {vigente ? <Estado consulta={consulta} /> : null}
-      {lista ? (
+      {vigente && noDisponible ? <Text accessibilityRole="alert">Vista previa no disponible. Puedes guardar la regla igual.</Text> : null}
+      {vigente && !noDisponible ? <Estado consulta={consulta} /> : null}
+      {data ? (
         <View style={{ gap: 6 }}>
           <Text variant="titleSmall" accessibilityLiveRegion="polite">
-            {lista.length === 0 ? 'Ningún movimiento coincide.' : lista.length === 1 ? '1 movimiento coincide' : `${lista.length} movimientos coinciden`}
-            {manuales === 1 ? ' (1 cambiado a mano: no se toca)' : manuales ? ` (${manuales} cambiados a mano: no se tocan)` : ''}
+            {data.total === 0 ? 'Ningún movimiento cambiaría.' : data.total === 1 ? '1 movimiento cambiaría' : `${data.total} movimientos cambiarían`}
           </Text>
-          <Text variant="bodySmall" style={{ color: c.onSurfaceVariant }}>
-            {aplicar
-              ? 'Otra regla con más prioridad (una exclusión o un texto más largo) puede ganar en algunos.'
-              : 'Sin «Aplicar también», no cambia ninguno: la regla vale para las próximas compras.'}
-          </Text>
-          {lista.slice(0, MAXIMO_VISIBLE).map((m) => (
+          {data.manualesSinTocar ? (
+            <Text variant="bodyMedium">
+              {data.manualesSinTocar === 1 ? '1 cambiado a mano coincide y no se toca.' : `${data.manualesSinTocar} cambiados a mano coinciden y no se tocan.`}
+            </Text>
+          ) : null}
+          {!aplicar && data.total > 0 ? (
+            <Text variant="bodySmall" style={{ color: c.onSurfaceVariant }}>
+              Solo cambian si marcas «Aplicar también»; si no, la regla vale para las próximas compras.
+            </Text>
+          ) : null}
+          {data.cambios.map((m) => (
             <Text key={m.id} variant="bodyMedium">
-              {diaPanama(m.fechaUtc)} · {m.comercio} · {dinero(m.monto, m.moneda)} ·{' '}
-              {m.tipo === 'Excluido' ? 'Excluido' : categorias.find((x) => x.id === m.categoriaId)?.nombre}
-              {m.clasificacionManual ? ' · cambiado a mano' : ''}
+              {diaPanama(m.fechaUtc)} · {m.comercio} · {dinero(m.monto)}: {clase(m.tipoAntes, m.categoriaIdAntes)} → {clase(m.tipoDespues, m.categoriaIdDespues)}
+              {m.motivoExclusionDespues ? ` (${m.motivoExclusionDespues})` : ''}
             </Text>
           ))}
-          {lista.length > MAXIMO_VISIBLE ? <Text variant="bodySmall">Y {lista.length - MAXIMO_VISIBLE} más.</Text> : null}
+          {data.total > data.cambios.length ? <Text variant="bodySmall">Y {data.total - data.cambios.length} más.</Text> : null}
         </View>
       ) : null}
     </View>

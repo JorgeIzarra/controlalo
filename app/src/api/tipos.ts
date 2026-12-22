@@ -42,8 +42,6 @@ interface DatosMovimiento {
   fuente: 'bac' | 'manual';
   fechaUtc: string;
   comercio: string;
-  /** La API lo envía; los datos simulados no. */
-  comercioNormalizado?: string;
   monto: number;
   moneda: string;
   ultimos4: string | null;
@@ -132,6 +130,24 @@ export interface Regla {
 }
 
 export type ReglaNueva = Omit<Regla, 'id'> & { aplicarAExistentes?: boolean };
+
+/** `POST /reglas/vista-previa`: lo que cambiaría al crear la regla y aplicarla a los existentes. */
+export interface VistaPreviaRegla {
+  total: number;
+  manualesSinTocar: number;
+  /** Máximo 50, del más reciente al más antiguo; `total` los cuenta todos. */
+  cambios: {
+    id: number;
+    fechaUtc: string;
+    comercio: string;
+    monto: number;
+    tipoAntes: TipoMovimiento;
+    categoriaIdAntes: number | null;
+    tipoDespues: TipoMovimiento;
+    categoriaIdDespues: number | null;
+    motivoExclusionDespues: string | null;
+  }[];
+}
 
 export interface Aviso {
   id: number;

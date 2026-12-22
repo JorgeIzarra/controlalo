@@ -103,6 +103,7 @@ export function crearApi({ baseUrl, obtenerToken, sesionVencida, fetch: pedir, e
 
     reglas: () => json<T.Regla[]>('GET', '/reglas'),
     crearRegla: (r: T.ReglaNueva) => json<T.Regla>('POST', '/reglas', r),
+    vistaPreviaRegla: (r: T.ReglaNueva) => json<T.VistaPreviaRegla>('POST', '/reglas/vista-previa', r),
     borrarRegla: (id: number) => json<void>('DELETE', `/reglas/${id}`),
 
     avisos: () => json<T.Aviso[]>('GET', '/avisos'),

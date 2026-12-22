@@ -1,6 +1,5 @@
 // Modo simulado: datos inventados, sin red ni backend.
 import { diaPanama, moverMes } from '../formato';
-import { coincidentes } from '../logica';
 import { mesActual } from '../mes';
 import { ErrorApi, type Api } from './cliente';
 import type * as T from './tipos';
@@ -159,6 +158,22 @@ function editar(id: number, { aplicarAlComercio, ...cambio }: T.CambioMovimiento
 }
 
 const ordenar = (lista: T.Movimiento[]) => [...lista].sort((a, b) => b.fechaUtc.localeCompare(a.fechaUtc) || b.id - a.id);
+/** Aproximado: sin normalizar ni prioridades entre reglas; en la API real decide Core. */
+function efectoDe(r: T.ReglaNueva) {
+  const patron = r.patron.trim().toUpperCase();
+  const coinciden = movimientos.filter((x) => (r.tipoCoincidencia === 'Exacto' ? x.comercio.toUpperCase() === patron : x.comercio.toUpperCase().includes(patron)));
+  const cambios = coinciden
+    .filter((x) => !x.clasificacionManual)
+    .map((antes) => ({
+      antes,
+      despues: (r.accion === 'Categoria'
+        ? { ...antes, tipo: 'Gasto', categoriaId: r.categoriaId ?? SIN_CATEGORIA, motivoExclusion: null }
+        : { ...antes, tipo: 'Excluido', categoriaId: null, motivoExclusion: r.motivoExclusion ?? 'Excluido por regla' }) as T.Movimiento,
+    }))
+    .filter(({ antes, despues }) => antes.tipo !== despues.tipo || antes.categoriaId !== despues.categoriaId);
+  return { cambios, manualesSinTocar: coinciden.filter((x) => x.clasificacionManual).length };
+}
+
 const copias = <E extends object>(lista: E[]) => lista.map((x) => ({ ...x }));
 
 const quitar = <E extends { id: number }>(lista: E[], id: number) => lista.splice(lista.indexOf(buscar(lista, id)), 1);
@@ -224,17 +239,29 @@ export const apiSimulada: Api = {
   crearRegla: async ({ aplicarAExistentes, ...r }) => {
     const nueva = { ...r, id: siguienteId(reglas) };
     reglas = [...reglas, nueva];
-    // Sin prioridades entre reglas: esas las decide Core.
     if (aplicarAExistentes) {
-      const afectados = new Set(coincidentes(movimientos, r.patron, r.tipoCoincidencia).filter((x) => !x.clasificacionManual).map((x) => x.id));
-      movimientos = movimientos.map((x): T.Movimiento => {
-        if (!afectados.has(x.id)) return x;
-        return r.accion === 'Categoria'
-          ? { ...x, tipo: 'Gasto', categoriaId: r.categoriaId ?? SIN_CATEGORIA, motivoExclusion: null }
-          : { ...x, tipo: 'Excluido', categoriaId: null, motivoExclusion: r.motivoExclusion ?? 'Excluido por regla' };
-      });
+      const nuevos = new Map(efectoDe(r).cambios.map(({ despues }) => [despues.id, despues]));
+      movimientos = movimientos.map((x) => nuevos.get(x.id) ?? x);
     }
     return nueva;
+  },
+  vistaPreviaRegla: async (r) => {
+    const { cambios, manualesSinTocar } = efectoDe(r);
+    return {
+      total: cambios.length,
+      manualesSinTocar,
+      cambios: cambios.slice(0, 50).map(({ antes, despues }) => ({
+        id: antes.id,
+        fechaUtc: antes.fechaUtc,
+        comercio: antes.comercio,
+        monto: antes.monto,
+        tipoAntes: antes.tipo,
+        categoriaIdAntes: antes.categoriaId,
+        tipoDespues: despues.tipo,
+        categoriaIdDespues: despues.categoriaId,
+        motivoExclusionDespues: despues.motivoExclusion,
+      })),
+    };
   },
   borrarRegla: async (id) => {
     quitar(reglas, id);

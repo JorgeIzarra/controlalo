@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
-import { Button, Chip, Menu, PaperProvider, TextInput } from 'react-native-paper';
+import { Button, Chip, Menu, PaperProvider, SegmentedButtons, TextInput } from 'react-native-paper';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import Movimientos from '../../app/(tabs)/movimientos';
@@ -8,8 +8,9 @@ import { api } from '../api';
 import { ErrorApi } from '../api/cliente';
 import type { Movimiento } from '../api/tipos';
 import { FormularioMovimiento } from '../componentes/FormularioMovimiento';
+import { FormularioRegla } from '../componentes/FormularioRegla';
 
-jest.mock('../api', () => ({ api: { editarMovimiento: jest.fn(async () => ({})), movimientos: jest.fn(), categorias: jest.fn(async () => []) } }));
+jest.mock('../api', () => ({ api: { editarMovimiento: jest.fn(async () => ({})), movimientos: jest.fn(), categorias: jest.fn(async () => []), crearRegla: jest.fn(async () => ({})), vistaPreviaRegla: jest.fn() } }));
 jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => () => null);
 jest.mock('expo-router', () => ({ router: { setParams: jest.fn() }, useFocusEffect: () => {}, useLocalSearchParams: () => ({}) }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -89,3 +90,19 @@ test('un filtro reabierto enseguida de cerrarlo vuelve a abrir', async () => {
   await dormir(600);
   expect(opciones().map((o) => o.props.title)).toEqual(['Todos', 'Gasto', 'Excluido']);
 });
+
+test('sin endpoint de vista previa (404) se avisa y la regla se guarda igual', async () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const ancho = jest.spyOn(require('react-native/Libraries/Utilities/useWindowDimensions'), 'default').mockReturnValue({ width: 1280, height: 800, scale: 1, fontScale: 1 });
+  (api.vistaPreviaRegla as jest.Mock).mockRejectedValue(new ErrorApi(404, 'No existe.'));
+  await montar(<FormularioRegla regla={null} descripcion="" categorias={[]} alCerrar={() => {}} />);
+  await act(async () => pantalla.root.findAllByType(TextInput)[0].props.onChangeText('ejemplo'));
+  // "Excluir" no pide categoría.
+  await act(async () => pantalla.root.findAllByType(SegmentedButtons)[1].props.onValueChange('Excluir'));
+  await pulsar('Ver qué cambiaría');
+  expect(JSON.stringify(pantalla.toJSON())).toContain('Vista previa no disponible');
+  await pulsar('Guardar');
+  expect(api.crearRegla).toHaveBeenCalledWith(expect.objectContaining({ patron: 'ejemplo', accion: 'Excluir' }));
+  ancho.mockRestore();
+});
+

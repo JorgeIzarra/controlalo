@@ -1,5 +1,6 @@
 import type { Movimiento } from '../api/tipos';
-import { coincidentes, loteDe, normalizar } from '../logica';
+import { apiSimulada } from '../api/simulado';
+import { loteDe } from '../logica';
 
 const mov = (id: number, cambios: Partial<Movimiento> = {}) =>
   ({ id, comercio: 'TIENDA INVENTADA', monto: 1, moneda: 'USD', tipo: 'Gasto', categoriaId: 1, ...cambios }) as Movimiento;
@@ -16,10 +17,10 @@ test('a gasto no va otra moneda: la API rechazaría el lote entero', () => {
   expect(loteDe(seleccion, { tipo: 'Gasto' })).toEqual({ ids: [3], tipo: 'Gasto' });
 });
 
-test('las coincidencias comparan el comercio normalizado', () => {
-  expect(normalizar('  Café   &amp; Pan ')).toBe('CAFE & PAN');
-  const lista = [mov(1, { comercio: 'Café Ficticio' }), mov(2, { comercio: 'CAFE FICTICIO 2' }), mov(3, { comercio: 'x', comercioNormalizado: 'CAFE FICTICIO' })];
-  expect(coincidentes(lista, 'café ficticio', 'Contiene').map((m) => m.id)).toEqual([1, 2, 3]);
-  expect(coincidentes(lista, 'café ficticio', 'Exacto').map((m) => m.id)).toEqual([1, 3]);
-  expect(coincidentes(lista, '  ', 'Contiene')).toEqual([]);
+test('en modo simulado, al guardar cambia justo lo que anunció la vista previa', async () => {
+  const regla = { patron: 'ejemplo', tipoCoincidencia: 'Contiene', accion: 'Categoria', categoriaId: 9, motivoExclusion: null } as const;
+  const antes = await apiSimulada.vistaPreviaRegla(regla);
+  expect(antes.total).toBeGreaterThan(0);
+  await apiSimulada.crearRegla({ ...regla, aplicarAExistentes: true });
+  expect((await apiSimulada.vistaPreviaRegla(regla)).total).toBe(0);
 });
