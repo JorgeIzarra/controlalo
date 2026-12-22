@@ -7,10 +7,12 @@ import Movimientos from '../../app/(tabs)/movimientos';
 import { api } from '../api';
 import { ErrorApi } from '../api/cliente';
 import type { Movimiento } from '../api/tipos';
+import { ComparacionMeses } from '../componentes/ComparacionMeses';
+import { Exportar } from '../componentes/Exportar';
 import { FormularioMovimiento } from '../componentes/FormularioMovimiento';
 import { FormularioRegla } from '../componentes/FormularioRegla';
 
-jest.mock('../api', () => ({ api: { editarMovimiento: jest.fn(async () => ({})), movimientos: jest.fn(), categorias: jest.fn(async () => []), crearRegla: jest.fn(async () => ({})), editarMovimientos: jest.fn(async () => {}), vistaPreviaRegla: jest.fn() } }));
+jest.mock('../api', () => ({ api: { editarMovimiento: jest.fn(async () => ({})), movimientos: jest.fn(), categorias: jest.fn(async () => []), crearRegla: jest.fn(async () => ({})), editarMovimientos: jest.fn(async () => {}), vistaPreviaRegla: jest.fn(), resumen: jest.fn(), exportar: jest.fn() } }));
 jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => () => null);
 jest.mock('expo-router', () => ({ router: { setParams: jest.fn() }, useFocusEffect: () => {}, useLocalSearchParams: () => ({}) }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -149,4 +151,109 @@ describe('selección en la tabla ancha', () => {
     expect(casilla('UNO').props.status).toBe('unchecked');
     expect(boton('Quitar selección')).toBeUndefined();
   });
+});
+
+const anchoAmplio = () =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  jest.spyOn(require('react-native/Libraries/Utilities/useWindowDimensions'), 'default').mockReturnValue({ width: 1280, height: 800, scale: 1, fontScale: 1 });
+
+test('la vista previa solo llama a la API al pulsar su botón', async () => {
+  const ancho = anchoAmplio();
+  const previa = (api.vistaPreviaRegla as jest.Mock).mockReset().mockResolvedValue({ total: 0, manualesSinTocar: 0, cambios: [] });
+  await montar(<FormularioRegla regla={null} descripcion="" categorias={[]} alCerrar={() => {}} />);
+  const escribir = async (t: string) => {
+    await act(async () => pantalla.root.findAllByType(TextInput)[0].props.onChangeText(t));
+    await esperar();
+  };
+  await act(async () => pantalla.root.findAllByType(SegmentedButtons)[1].props.onValueChange('Excluir'));
+  await escribir('ejemplo');
+  expect(previa).toHaveBeenCalledTimes(0);
+  await pulsar('Ver qué cambiaría');
+  expect(previa).toHaveBeenCalledTimes(1);
+  await escribir('otro');
+  await escribir('ejemplo');
+  expect(previa).toHaveBeenCalledTimes(1);
+  await pulsar('Guardar');
+  expect(previa).toHaveBeenCalledTimes(1);
+  await pulsar('Ver qué cambiaría');
+  expect(previa).toHaveBeenCalledTimes(2);
+  ancho.mockRestore();
+});
+
+/** La fila de la casilla: su estado accesible y la barra espaciadora (web). */
+async function probarCasilla(texto: string) {
+  const fila = () => pantalla.root.findAll((n) => n.props.accessibilityRole === 'checkbox' && n.props.accessibilityLabel?.includes(texto))[0];
+  const barra = () => pantalla.root.findAll((n) => typeof n.props.onKeyDown === 'function' && n.findAll((h) => h.props.accessibilityLabel?.includes(texto)).length > 0);
+  expect(fila().props['aria-checked']).toBe(false);
+  expect(barra().length).toBeGreaterThan(0);
+  await act(async () => barra()[0].props.onKeyDown({ key: ' ', preventDefault: () => {} }));
+  expect(fila().props['aria-checked']).toBe(true);
+}
+
+test('la casilla "Aplicar también" expone su estado y responde a la barra espaciadora', async () => {
+  await montar(<FormularioRegla regla={null} descripcion="" categorias={[]} alCerrar={() => {}} />);
+  await probarCasilla('Aplicar también');
+});
+
+test('la casilla "Aplicar a este comercio" expone su estado y responde a la barra espaciadora', async () => {
+  const categorias = [{ id: 1, nombre: 'Comida', icono: 'food', orden: 1, activa: true }];
+  await montar(<FormularioMovimiento movimiento={banco} categorias={categorias} alCerrar={() => {}} />);
+  await act(async () => pantalla.root.findAllByType(Chip)[0].props.onPress());
+  await probarCasilla('Aplicar a este comercio');
+});
+
+test('en lote: sin respuesta se vuelve a consultar, y "por revisar" que ya son gasto se explica', async () => {
+  const ancho = anchoAmplio();
+  const movimientos = (api.movimientos as jest.Mock).mockReset().mockResolvedValue({ elementos: [banco], total: 1, pagina: 1, tamano: 50 });
+  (api.editarMovimientos as jest.Mock).mockRejectedValueOnce(new ErrorApi(0, 'Sin conexión.'));
+  await montar(<Movimientos />);
+  await act(async () => pantalla.root.findAllByType(Checkbox.Android)[1].props.onPress());
+  await pulsar('Contar como gasto');
+  expect(pantalla.root.findAll((n) => [n.props.children].flat().join('').includes('se confirman desde cada movimiento')).length).toBeGreaterThan(0);
+  await act(async () => pantalla.root.findAllByType(IconButton).find((b) => b.props.accessibilityLabel === 'Cerrar')!.props.onPress());
+  await pulsar('Excluir');
+  expect(movimientos).toHaveBeenCalledTimes(1);
+  await pulsar('Guardar');
+  expect(movimientos).toHaveBeenCalledTimes(2);
+  ancho.mockRestore();
+});
+
+test('la comparación une las categorías de todos los meses', async () => {
+  const fila = (categoriaId: number, nombre: string) => ({ categoriaId, nombre, icono: 'food', gastado: 5, limite: null, porcentajeUsado: null });
+  (api.resumen as jest.Mock).mockImplementation(async (mes: string) => ({ gastado: 5, categorias: [mes === '2026-01' ? fila(1, 'Solo en enero') : fila(2, 'El resto')] }));
+  await montar(<ComparacionMeses mes="2026-03" />);
+  const texto = JSON.stringify(pantalla.toJSON());
+  expect(texto).toContain('Solo en enero');
+  expect(texto).toContain('El resto');
+});
+
+test('la exportación nombra el archivo y solo el CSV lleva la marca BOM', async () => {
+  const descargas: { nombre: string; partes: string[] }[] = [];
+  let partes: string[] = [];
+  const original = { Blob: global.Blob, crear: URL.createObjectURL, soltar: URL.revokeObjectURL };
+  global.Blob = class {
+    constructor(p: string[]) {
+      partes = p;
+    }
+  } as unknown as typeof Blob;
+  URL.createObjectURL = () => 'blob:ejemplo';
+  URL.revokeObjectURL = () => {};
+  Object.assign(global, {
+    document: {
+      createElement: () => {
+        const enlace = { href: '', download: '', click: () => descargas.push({ nombre: enlace.download, partes }) };
+        return enlace;
+      },
+    },
+  });
+  (api.exportar as jest.Mock).mockResolvedValue('datos');
+  await montar(<Exportar />);
+  await pulsar('CSV (solo movimientos)');
+  await pulsar('JSON (copia completa)');
+  expect(descargas.map((d) => d.nombre)).toEqual([expect.stringMatching(/^controlalo-\d{4}-\d{2}-\d{2}\.csv$/), expect.stringMatching(/\.json$/)]);
+  expect(descargas.map((d) => d.partes.join(''))).toEqual(['\uFEFFdatos', 'datos']);
+  global.Blob = original.Blob;
+  URL.createObjectURL = original.crear;
+  URL.revokeObjectURL = original.soltar;
+  delete (global as { document?: unknown }).document;
 });

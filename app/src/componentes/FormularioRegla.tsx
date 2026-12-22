@@ -1,15 +1,16 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
-import { Button, Checkbox, SegmentedButtons, Text, TextInput } from 'react-native-paper';
+import { Button, SegmentedButtons, Text, TextInput } from 'react-native-paper';
 
 import { api } from '../api';
 import { ErrorApi } from '../api/cliente';
 import type { AccionRegla, Categoria, Regla, ReglaNueva, TipoCoincidencia, TipoMovimiento } from '../api/tipos';
+import { espera, reintentar } from '../consultas';
 import { useGuardar } from '../datos';
 import { diaPanama, dinero } from '../formato';
 import { ANCHO_AMPLIO, useColores } from '../tema';
-import { BotonPeligro, ElegirCategoria, TextoError } from './Campos';
+import { BotonPeligro, Casilla, ElegirCategoria, TextoError } from './Campos';
 import { Estado } from './Estado';
 import { Hoja } from './Hoja';
 
@@ -60,12 +61,10 @@ export function FormularioRegla({ regla, descripcion, categorias, alCerrar }: { 
       ) : (
         <TextInput mode="outlined" label="Motivo (opcional)" aria-label="Motivo (opcional)" value={motivo} onChangeText={setMotivo} maxLength={100} />
       )}
-      <Checkbox.Item
-        label="Aplicar también a los movimientos que ya tengo (no toca los cambiados a mano)"
-        status={aplicarAExistentes ? 'checked' : 'unchecked'}
-        onPress={() => setAplicar(!aplicarAExistentes)}
-        position="leading"
-        labelStyle={{ textAlign: 'left' }}
+      <Casilla
+        texto="Aplicar también a los movimientos que ya tengo (no toca los cambiados a mano)"
+        estado={aplicarAExistentes ? 'checked' : 'unchecked'}
+        alAlternar={() => setAplicar(!aplicarAExistentes)}
       />
       {amplio ? <VistaPrevia regla={falta ? null : nueva} aplicar={aplicarAExistentes} categorias={categorias} /> : null}
       <TextoError texto={invalido ?? error} />
@@ -76,24 +75,23 @@ export function FormularioRegla({ regla, descripcion, categorias, alCerrar }: { 
   );
 }
 
-/** Se consulta al pulsar el botón, no en cada tecla (cuota de la base, 9.6). `regla` null = formulario incompleto. */
+/** Una mutación y no una consulta: solo el botón llama a la API (cuota de la base, 9.6). `regla` null = formulario incompleto. */
 function VistaPrevia({ regla, aplicar, categorias }: { regla: ReglaNueva | null; aplicar: boolean; categorias: Categoria[] }) {
   const c = useColores();
-  const [pedida, pedir] = useState<ReglaNueva | null>(null);
+  const previa = useMutation({ mutationFn: api.vistaPreviaRegla, retry: reintentar, retryDelay: espera });
   // Si el formulario cambió, el resultado anterior ya no vale.
-  const vigente = pedida !== null && JSON.stringify(pedida) === JSON.stringify(regla);
-  const consulta = useQuery({ queryKey: ['vistaPrevia', pedida], queryFn: () => api.vistaPreviaRegla(pedida!), enabled: vigente });
-  const noDisponible = consulta.error instanceof ErrorApi && consulta.error.estado === 404;
-  const data = vigente && !noDisponible ? consulta.data : undefined;
+  const vigente = previa.variables !== undefined && JSON.stringify(previa.variables) === JSON.stringify(regla);
+  const noDisponible = previa.error instanceof ErrorApi && previa.error.estado === 404;
+  const data = vigente ? previa.data : undefined;
   const clase = (tipo: TipoMovimiento, id: number | null) => (tipo === 'Excluido' ? 'Excluido' : categorias.find((x) => x.id === id)?.nombre ?? 'Sin categoría');
 
   return (
     <View style={{ gap: 8 }}>
-      <Button mode="outlined" icon="eye-outline" disabled={!regla} onPress={() => (vigente ? void consulta.refetch() : pedir(regla))}>
+      <Button mode="outlined" icon="eye-outline" disabled={!regla || previa.isPending} onPress={() => previa.mutate(regla!)}>
         Ver qué cambiaría
       </Button>
       {vigente && noDisponible ? <Text accessibilityRole="alert">Vista previa no disponible. Puedes guardar la regla igual.</Text> : null}
-      {vigente && !noDisponible ? <Estado consulta={consulta} /> : null}
+      {vigente && !noDisponible ? <Estado consulta={{ data: previa.data, error: previa.error, isFetching: previa.isPending, refetch: () => previa.mutate(regla!) }} /> : null}
       {data ? (
         <View style={{ gap: 6 }}>
           <Text variant="titleSmall" accessibilityLiveRegion="polite">

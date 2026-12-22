@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Checkbox, Switch, Text, TextInput } from 'react-native-paper';
+import { Button, Switch, Text, TextInput } from 'react-native-paper';
 
 import { api } from '../api';
 import type { Categoria, Movimiento, TipoMovimiento } from '../api/tipos';
@@ -8,7 +8,7 @@ import { useGuardar } from '../datos';
 import { diaPanama, dinero, etiquetaDia } from '../formato';
 import { cambiosDe, diaValido, instanteDeDia, parsearMonto, SIN_CATEGORIA } from '../logica';
 import { useColores } from '../tema';
-import { BotonPeligro, ElegirCategoria, TextoError } from './Campos';
+import { BotonPeligro, Casilla, ElegirCategoria, TextoError } from './Campos';
 import { Hoja } from './Hoja';
 
 /** Alta (sin `movimiento`) y edición. Un automático solo se recategoriza, excluye o anota (RF-08). */
@@ -94,12 +94,10 @@ export function FormularioMovimiento({ movimiento: m, categorias, alCerrar }: { 
         <Text variant="bodySmall">Si no eliges, se asigna según tus reglas o queda en «{categorias.find((x) => x.id === SIN_CATEGORIA)?.nombre ?? 'Sin categoría'}».</Text>
       ) : null}
       {!manual && cambioCategoria ? (
-        <Checkbox.Item
-          label="Aplicar a este comercio: sus próximas compras irán a esta categoría, salvo que una regla de exclusión las excluya"
-          status={aplicar ? 'checked' : 'unchecked'}
-          onPress={() => setAplicar(!aplicar)}
-          position="leading"
-          labelStyle={{ textAlign: 'left' }}
+        <Casilla
+          texto="Aplicar a este comercio: sus próximas compras irán a esta categoría, salvo que una regla de exclusión las excluya"
+          estado={aplicar ? 'checked' : 'unchecked'}
+          alAlternar={() => setAplicar(!aplicar)}
         />
       ) : null}
 

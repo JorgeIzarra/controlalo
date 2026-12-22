@@ -1,10 +1,11 @@
 import { useState, type ReactElement } from 'react';
 import { FlatList, View, type RefreshControlProps, type ViewStyle } from 'react-native';
-import { Button, Checkbox, Text, TouchableRipple } from 'react-native-paper';
+import { Button, Text, TouchableRipple } from 'react-native-paper';
 
 import type { Categoria, Movimiento } from '../api/tipos';
 import { diaPanama, dinero } from '../formato';
 import { useColores } from '../tema';
+import { Casilla } from './Campos';
 import { FormularioLote, type AccionLote } from './FormularioLote';
 
 const ANCHOS = { casilla: 40, fecha: 90, monto: 116 };
@@ -118,22 +119,6 @@ export function TablaMovimientos({ elementos, categorias, alAbrir, estilo, cabec
           }}
         />
       ) : null}
-    </View>
-  );
-}
-
-/** En la web, Paper no expone el estado de la casilla ni la alterna con la barra espaciadora. */
-function Casilla({ etiqueta, estado, alAlternar }: { etiqueta: string; estado: 'checked' | 'unchecked' | 'indeterminate'; alAlternar: () => void }) {
-  const teclado = {
-    onKeyDown: (e: { key: string; preventDefault: () => void }) => {
-      if (e.key !== ' ') return;
-      e.preventDefault(); // que no desplace la página
-      alAlternar();
-    },
-  };
-  return (
-    <View {...(teclado as object)}>
-      <Checkbox.Android accessibilityLabel={etiqueta} aria-checked={estado === 'indeterminate' ? 'mixed' : estado === 'checked'} status={estado} onPress={alAlternar} />
     </View>
   );
 }

@@ -42,9 +42,10 @@ export function useGuardar<V>(accion: (v: V) => Promise<unknown>, alTerminar?: (
   const consultas = useQueryClient();
   const m = useMutation({
     mutationFn: accion,
-    onSuccess: () => {
-      void consultas.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'yo' });
-      alTerminar?.();
+    onSuccess: () => alTerminar?.(),
+    onSettled: (_, error) => {
+      // Sin respuesta, quizá sí se guardó: lo mostrado también puede estar viejo.
+      if (!error || (error instanceof ErrorApi && error.estado === 0)) void consultas.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'yo' });
     },
   });
   const sinRespuesta = m.error instanceof ErrorApi && m.error.estado === 0;

@@ -27,6 +27,7 @@ export function FormularioLote({ accion, seleccion, categorias, alCerrar, alGuar
       {elegida ? (
         <Text variant="bodyLarge" accessibilityLiveRegion="polite">
           {cambian === 0 ? 'Ninguno de los seleccionados cambiaría.' : `Cambiarán ${cambian} de ${seleccion.length} seleccionados.`}
+          {accion === 'Gasto' && cambian === 0 && seleccion.some((m) => m.porRevisar && m.tipo === 'Gasto') ? ' Los «por revisar» ya cuentan como gasto: se confirman desde cada movimiento.' : ''}
           {accion === 'Gasto' && seleccion.some((m) => m.moneda !== 'USD') ? ' Los que no son en USD no pueden contar como gasto.' : ''}
         </Text>
       ) : null}

@@ -74,28 +74,28 @@ export default function Movimientos() {
 
   const cabecera = (
     <>
-            {consultaCategorias.error ? <Estado consulta={consultaCategorias} /> : null}
-            {/* El fallo de "Cargar más" se muestra al pie, donde está el botón. */}
-            {consulta.isFetchNextPageError ? null : <Estado consulta={consulta} />}
-          </>
+      {consultaCategorias.error ? <Estado consulta={consultaCategorias} /> : null}
+      {/* El fallo de "Cargar más" se muestra al pie, donde está el botón. */}
+      {consulta.isFetchNextPageError ? null : <Estado consulta={consulta} />}
+    </>
   );
   const pie = consulta.hasNextPage ? (
-            <View style={{ paddingTop: 8, gap: 4 }}>
-              {consulta.isFetchNextPageError ? (
-                <Text accessibilityRole="alert" style={{ color: c.error, textAlign: 'center' }}>
-                  No se pudieron cargar más movimientos. {mensajeDe(consulta.error)}
-                </Text>
-              ) : null}
-              <Button onPress={cargarMas} loading={consulta.isFetchingNextPage}>
-                {consulta.isFetchNextPageError ? 'Reintentar' : 'Cargar más'}
-              </Button>
-            </View>
-          ) : undefined;
+    <View style={{ paddingTop: 8, gap: 4 }}>
+      {consulta.isFetchNextPageError ? (
+        <Text accessibilityRole="alert" style={{ color: c.error, textAlign: 'center' }}>
+          No se pudieron cargar más movimientos. {mensajeDe(consulta.error)}
+        </Text>
+      ) : null}
+      <Button onPress={cargarMas} loading={consulta.isFetchingNextPage}>
+        {consulta.isFetchNextPageError ? 'Reintentar' : 'Cargar más'}
+      </Button>
+    </View>
+  ) : undefined;
   const vacio = consulta.data ? (
-            <Text variant="bodyLarge" style={{ textAlign: 'center', paddingVertical: 32 }}>
-              {filtrando ? 'Nada coincide con estos filtros.' : 'No hay movimientos este mes. Usa "Agregar gasto" para anotar uno.'}
-            </Text>
-          ) : undefined;
+    <Text variant="bodyLarge" style={{ textAlign: 'center', paddingVertical: 32 }}>
+      {filtrando ? 'Nada coincide con estos filtros.' : 'No hay movimientos este mes. Usa "Agregar gasto" para anotar uno.'}
+    </Text>
+  ) : undefined;
   const refresco = <RefreshControl refreshing={deslizando} onRefresh={alDeslizar} />;
 
   return (
@@ -136,29 +136,29 @@ export default function Movimientos() {
         />
       ) : (
         <>
-      <SectionList
-        sections={secciones}
-        keyExtractor={(m) => String(m.id)}
-        refreshControl={refresco}
-        // Tras un error no se reintenta solo al desplazarse: lo decide el usuario con el botón.
-        onEndReached={() => {
-          if (!consulta.error) cargarMas();
-        }}
-        // Margen para que el botón flotante no tape el último movimiento.
-        contentContainerStyle={[columna, { paddingHorizontal: 16, paddingBottom: 112 }]}
-        ListHeaderComponent={cabecera}
-        ListFooterComponent={pie}
-        renderSectionHeader={({ section }) => (
-          <Text variant="labelLarge" accessibilityRole="header" style={{ color: c.onSurfaceVariant, backgroundColor: c.background, paddingVertical: 8 }}>
-            {etiquetaDia(section.dia)}
-          </Text>
-        )}
-        renderItem={({ item, index, section }) => (
-          <Fila m={item} categorias={categorias} primera={index === 0} ultima={index === section.data.length - 1} alAbrir={() => abrir(item)} />
-        )}
-        ListEmptyComponent={vacio}
-      />
-      <FAB icon="plus" label="Agregar gasto" onPress={() => abrir(null)} style={{ position: 'absolute', right: amplio ? 32 : 16, bottom: amplio ? 32 : 16, backgroundColor: c.primary }} color={c.onPrimary} />
+          <SectionList
+            sections={secciones}
+            keyExtractor={(m) => String(m.id)}
+            refreshControl={refresco}
+            // Tras un error no se reintenta solo al desplazarse: lo decide el usuario con el botón.
+            onEndReached={() => {
+              if (!consulta.error) cargarMas();
+            }}
+            // Margen para que el botón flotante no tape el último movimiento.
+            contentContainerStyle={[columna, { paddingHorizontal: 16, paddingBottom: 112 }]}
+            ListHeaderComponent={cabecera}
+            ListFooterComponent={pie}
+            renderSectionHeader={({ section }) => (
+              <Text variant="labelLarge" accessibilityRole="header" style={{ color: c.onSurfaceVariant, backgroundColor: c.background, paddingVertical: 8 }}>
+                {etiquetaDia(section.dia)}
+              </Text>
+            )}
+            renderItem={({ item, index, section }) => (
+              <Fila m={item} categorias={categorias} primera={index === 0} ultima={index === section.data.length - 1} alAbrir={() => abrir(item)} />
+            )}
+            ListEmptyComponent={vacio}
+          />
+          <FAB icon="plus" label="Agregar gasto" onPress={() => abrir(null)} style={{ position: 'absolute', right: amplio ? 32 : 16, bottom: amplio ? 32 : 16, backgroundColor: c.primary }} color={c.onPrimary} />
         </>
       )}
       {abierto !== undefined ? <FormularioMovimiento movimiento={abierto} categorias={categorias} alCerrar={() => abrir(undefined)} /> : null}
