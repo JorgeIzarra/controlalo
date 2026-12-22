@@ -1,11 +1,15 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
-import { SectionList, useWindowDimensions, View } from 'react-native';
-import { Chip, FAB, IconButton, Menu, Searchbar, Text } from 'react-native-paper';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { RefreshControl, SectionList, useWindowDimensions, View } from 'react-native';
+import { Button, Chip, FAB, IconButton, Menu, Searchbar, Text, TouchableRipple } from 'react-native-paper';
 
 import { api, type Categoria, type Movimiento, type TipoMovimiento } from '../../src/api';
+import { Estado } from '../../src/componentes/Estado';
+import { FormularioMovimiento } from '../../src/componentes/FormularioMovimiento';
 import { Titulo } from '../../src/componentes/Titulo';
+import { useRecargar } from '../../src/datos';
 import { diaPanama, dinero, etiquetaDia, moverMes, nombreMes } from '../../src/formato';
 import { mesActual } from '../../src/mes';
 import { ANCHO_AMPLIO, useColores } from '../../src/tema';
@@ -13,16 +17,52 @@ import { ANCHO_AMPLIO, useColores } from '../../src/tema';
 export default function Movimientos() {
   const c = useColores();
   const amplio = useWindowDimensions().width >= ANCHO_AMPLIO;
+  const porRevisar = useLocalSearchParams<{ porRevisar?: string }>().porRevisar === '1';
   const [mes, setMes] = useState(mesActual);
+  const [texto, setTexto] = useState('');
   const [q, setQ] = useState('');
   const [categoriaId, setCategoria] = useState<number>();
   const [tipo, setTipo] = useState<TipoMovimiento>();
-  const filtro = { mes, q, categoriaId, tipo, tamano: 100 };
-  const { data, error } = useQuery({ queryKey: ['movimientos', filtro], queryFn: () => api.movimientos(filtro), placeholderData: keepPreviousData });
-  const categorias = useQuery({ queryKey: ['categorias'], queryFn: () => api.categorias() }).data ?? [];
+  /** undefined = cerrado; null = gasto nuevo. */
+  const [abierto, abrir] = useState<Movimiento | null>();
+
+  // Sin una petición por tecla.
+  useEffect(() => {
+    const reloj = setTimeout(() => setQ(texto.trim()), 400);
+    return () => clearTimeout(reloj);
+  }, [texto]);
+
+  // Desde Inicio: los del mes actual, sin otros filtros.
+  const [venia, setVenia] = useState(false);
+  if (porRevisar !== venia) {
+    setVenia(porRevisar);
+    if (porRevisar) {
+      setMes(mesActual());
+      setTexto('');
+      setQ('');
+      setCategoria(undefined);
+      setTipo(undefined);
+    }
+  }
+
+  const filtro = { mes, q, categoriaId, tipo, porRevisar: porRevisar || undefined, tamano: 50 };
+  const consulta = useInfiniteQuery({
+    queryKey: ['movimientos', filtro],
+    queryFn: ({ pageParam }) => api.movimientos({ ...filtro, pagina: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: (p) => (p.pagina * p.tamano < p.total ? p.pagina + 1 : undefined),
+    placeholderData: keepPreviousData,
+  });
+  const categorias = useQuery({ queryKey: ['categorias'], queryFn: api.categorias }).data ?? [];
+  const { deslizando, alDeslizar } = useRecargar(['movimientos', 'categorias']);
+  const elementos = consulta.data?.pages.flatMap((p) => p.elementos) ?? [];
+  const cargarMas = () => {
+    if (consulta.hasNextPage && !consulta.isFetching && !consulta.error) void consulta.fetchNextPage();
+  };
+  const filtrando = !!(q || categoriaId || tipo || porRevisar);
 
   const dias = new Map<string, Movimiento[]>();
-  for (const m of data?.elementos ?? []) {
+  for (const m of elementos) {
     const dia = diaPanama(m.fechaUtc);
     dias.set(dia, [...(dias.get(dia) ?? []), m]);
   }
@@ -38,44 +78,75 @@ export default function Movimientos() {
           <Text variant="titleMedium">{nombreMes(mes)}</Text>
           <IconButton icon="chevron-right" accessibilityLabel="Mes siguiente" onPress={() => setMes(moverMes(mes, 1))} />
         </View>
-        <Searchbar placeholder="Buscar comercio" value={q} onChangeText={setQ} elevation={0} style={{ backgroundColor: c.surface }} />
+        <Searchbar placeholder="Buscar comercio o nota" value={texto} onChangeText={setTexto} elevation={0} style={{ backgroundColor: c.surface }} />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Filtro nombre="Categoría" valor={categoriaId} alElegir={setCategoria} opciones={categorias.map((x) => ({ valor: x.id, texto: x.nombre }))} />
+          <Chip icon="eye-check-outline" mode={porRevisar ? 'flat' : 'outlined'} selected={porRevisar} onPress={() => router.setParams({ porRevisar: porRevisar ? '' : '1' })}>
+            Por revisar
+          </Chip>
           <Filtro nombre="Tipo" valor={tipo} alElegir={setTipo} opciones={[{ valor: 'Gasto', texto: 'Gasto' }, { valor: 'Excluido', texto: 'Excluido' }]} />
         </View>
       </View>
       <SectionList
         sections={secciones}
         keyExtractor={(m) => String(m.id)}
-        contentContainerStyle={[columna, { paddingHorizontal: 16, paddingBottom: 96 }]}
+        refreshControl={<RefreshControl refreshing={deslizando} onRefresh={alDeslizar} />}
+        onEndReached={cargarMas}
+        // Margen para que el botón flotante no tape el último movimiento.
+        contentContainerStyle={[columna, { paddingHorizontal: 16, paddingBottom: 112 }]}
+        ListHeaderComponent={<Estado consulta={consulta} />}
+        ListFooterComponent={
+          consulta.hasNextPage ? (
+            <Button onPress={cargarMas} loading={consulta.isFetchingNextPage}>
+              Cargar más
+            </Button>
+          ) : undefined
+        }
         renderSectionHeader={({ section }) => (
           <Text variant="labelLarge" accessibilityRole="header" style={{ color: c.onSurfaceVariant, backgroundColor: c.background, paddingVertical: 8 }}>
             {etiquetaDia(section.dia)}
           </Text>
         )}
-        renderItem={({ item, index, section }) => <Fila m={item} categorias={categorias} primera={index === 0} ultima={index === section.data.length - 1} />}
-        ListEmptyComponent={<Text variant="bodyLarge">{error ? error.message : data ? 'No hay movimientos.' : 'Cargando…'}</Text>}
+        renderItem={({ item, index, section }) => (
+          <Fila m={item} categorias={categorias} primera={index === 0} ultima={index === section.data.length - 1} alAbrir={() => abrir(item)} />
+        )}
+        ListEmptyComponent={
+          consulta.data ? (
+            <Text variant="bodyLarge" style={{ textAlign: 'center', paddingVertical: 32 }}>
+              {filtrando ? 'Nada coincide con estos filtros.' : 'No hay movimientos este mes. Usa "Agregar gasto" para anotar uno.'}
+            </Text>
+          ) : undefined
+        }
       />
-      <FAB icon="plus" label="Agregar gasto" onPress={() => {}} style={{ position: 'absolute', right: amplio ? 32 : 16, bottom: amplio ? 32 : 16, backgroundColor: c.primary }} color={c.onPrimary} />
+      <FAB icon="plus" label="Agregar gasto" onPress={() => abrir(null)} style={{ position: 'absolute', right: amplio ? 32 : 16, bottom: amplio ? 32 : 16, backgroundColor: c.primary }} color={c.onPrimary} />
+      {abierto !== undefined ? <FormularioMovimiento movimiento={abierto} categorias={categorias} alCerrar={() => abrir(undefined)} /> : null}
     </View>
   );
 }
 
 function Filtro<V extends string | number>({ nombre, valor, opciones, alElegir }: { nombre: string; valor?: V; opciones: { valor: V; texto: string }[]; alElegir: (v?: V) => void }) {
   const [abierto, setAbierto] = useState(false);
+  const [usado, setUsado] = useState(false);
   const elegir = (v?: V) => {
     setAbierto(false);
     alElegir(v);
   };
+  const chip = (
+    <Chip
+      icon="menu-down"
+      mode={valor === undefined ? 'outlined' : 'flat'}
+      selected={valor !== undefined}
+      onPress={() => {
+        setUsado(true);
+        setAbierto(true);
+      }}>
+      {opciones.find((o) => o.valor === valor)?.texto ?? nombre}
+    </Chip>
+  );
+  // El Menu de Paper enfoca su ancla al montarse cerrado: se monta al primer uso.
+  if (!usado) return chip;
   return (
-    <Menu
-      visible={abierto}
-      onDismiss={() => setAbierto(false)}
-      anchor={
-        <Chip icon="menu-down" mode={valor === undefined ? 'outlined' : 'flat'} selected={valor !== undefined} onPress={() => setAbierto(true)}>
-          {opciones.find((o) => o.valor === valor)?.texto ?? nombre}
-        </Chip>
-      }>
+    <Menu visible={abierto} onDismiss={() => setAbierto(false)} anchor={chip}>
       <Menu.Item title="Todos" onPress={() => elegir(undefined)} />
       {opciones.map((o) => (
         <Menu.Item key={o.valor} title={o.texto} onPress={() => elegir(o.valor)} />
@@ -84,18 +155,17 @@ function Filtro<V extends string | number>({ nombre, valor, opciones, alElegir }
   );
 }
 
-function Fila({ m, categorias, primera, ultima }: { m: Movimiento; categorias: Categoria[]; primera: boolean; ultima: boolean }) {
+function Fila({ m, categorias, primera, ultima, alAbrir }: { m: Movimiento; categorias: Categoria[]; primera: boolean; ultima: boolean; alAbrir: () => void }) {
   const c = useColores();
   const categoria = categorias.find((x) => x.id === m.categoriaId);
   const excluido = m.tipo === 'Excluido';
   const detalle = excluido ? `Excluido: ${m.motivoExclusion ?? 'a mano'}` : `${categoria?.nombre ?? ''}${m.fuente === 'manual' ? ', manual' : ''}`;
   const icono = (excluido ? 'cancel' : categoria?.icono ?? 'help-circle') as React.ComponentProps<typeof MaterialCommunityIcons>['name'];
   return (
-    <View
+    <TouchableRipple
+      accessibilityRole="button"
+      onPress={alAbrir}
       style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
         padding: 12,
         backgroundColor: c.surface,
         borderTopWidth: primera ? 0 : 1,
@@ -105,6 +175,7 @@ function Fila({ m, categorias, primera, ultima }: { m: Movimiento; categorias: C
         borderBottomLeftRadius: ultima ? 16 : 0,
         borderBottomRightRadius: ultima ? 16 : 0,
       }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
       <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: excluido ? c.surfaceVariant : c.primaryContainer }}>
         <MaterialCommunityIcons name={icono} size={20} color={excluido ? c.onSurfaceVariant : c.onPrimaryContainer} />
       </View>
@@ -121,6 +192,7 @@ function Fila({ m, categorias, primera, ultima }: { m: Movimiento; categorias: C
       <Text variant="titleMedium" style={{ fontVariant: ['tabular-nums'], color: excluido ? c.onSurfaceVariant : c.onSurface, textDecorationLine: excluido ? 'line-through' : 'none' }}>
         {dinero(m.monto, m.moneda)}
       </Text>
-    </View>
+      </View>
+    </TouchableRipple>
   );
 }

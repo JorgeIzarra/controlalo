@@ -134,3 +134,12 @@ test('si la renovación falla, pide el inicio de sesión al vencer aunque no hay
   soltar();
   jest.useRealTimers();
 });
+
+test('si no se puede borrar la sesión guardada, se avisa', async () => {
+  const gestor = crearGestor(
+    { leer: async () => null, guardar: async () => {}, borrar: async () => Promise.reject(new Error('lleno')) },
+    async () => null,
+  );
+  await gestor.expirar();
+  expect(gestor.estado()).toMatchObject({ token: null, aviso: expect.stringContaining('No se pudo borrar') });
+});

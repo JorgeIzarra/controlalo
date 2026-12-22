@@ -18,6 +18,8 @@ export function leerToken(token: string): { correo: string; vence: number } {
 export interface EstadoSesion {
   cargando: boolean;
   token: string | null;
+  /** Se muestra en la pantalla de inicio de sesión. */
+  aviso?: string;
 }
 
 export function crearGestor(almacen: Almacen, renovarConGoogle: () => Promise<string | null>) {
@@ -27,8 +29,8 @@ export function crearGestor(almacen: Almacen, renovarConGoogle: () => Promise<st
   let carga: Promise<void> | null = null;
   const oyentes = new Set<() => void>();
 
-  function publicar(token: string | null) {
-    estado = { cargando: false, token };
+  function publicar(token: string | null, aviso?: string) {
+    estado = { cargando: false, token, aviso };
     oyentes.forEach((f) => f());
   }
 
@@ -59,6 +61,7 @@ export function crearGestor(almacen: Almacen, renovarConGoogle: () => Promise<st
       await almacen.borrar();
     } catch {
       // La sesión en memoria ya está cerrada.
+      publicar(null, 'No se pudo borrar la sesión guardada en este dispositivo. Borra los datos de la app o del navegador.');
     }
   }
 

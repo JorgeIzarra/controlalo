@@ -1,0 +1,52 @@
+// Lógica de los formularios, sin React. Nada de cálculos de negocio: esos vienen de la API.
+import type { CambioMovimiento, Movimiento, TipoMovimiento } from './api/tipos';
+import { diaPanama } from './formato';
+
+export const SIN_CATEGORIA = 10;
+
+/** "12,50" o "12.50" → 12.5. null si no es un monto válido. */
+export function parsearMonto(texto: string, admiteCero = false): number | null {
+  const t = texto.trim().replace(',', '.');
+  if (!/^\d{1,9}(\.\d{1,2})?$/.test(t)) return null;
+  const monto = Number(t);
+  return monto > 0 || (admiteCero && monto === 0) ? monto : null;
+}
+
+/** AAAA-MM-DD que exista en el calendario, desde el año 2000 (lo que acepta la API). */
+export function diaValido(dia: string) {
+  if (!/^2\d{3}-\d{2}-\d{2}$/.test(dia)) return false;
+  const d = new Date(`${dia}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(dia);
+}
+
+/** Un gasto manual se guarda al mediodía de Panamá. */
+export const instanteDeDia = (dia: string) => `${dia}T17:00:00Z`;
+
+export interface Formulario {
+  monto: number;
+  comercio: string;
+  dia: string;
+  categoriaId: number | null;
+  tipo: TipoMovimiento;
+  nota: string;
+  aplicarAlComercio: boolean;
+}
+
+/**
+ * Solo lo que cambió: enviar categoría o tipo sin cambios marcaría la clasificación
+ * como manual y las reglas dejarían de aplicarse. null = no hay nada que guardar.
+ */
+export function cambiosDe(m: Movimiento, f: Formulario): CambioMovimiento | null {
+  const c: CambioMovimiento = {};
+  if (m.fuente === 'manual') {
+    if (f.monto !== m.monto) c.monto = f.monto;
+    if (f.comercio.trim() !== m.comercio) c.comercio = f.comercio.trim();
+    if (f.dia !== diaPanama(m.fechaUtc)) c.fechaUtc = instanteDeDia(f.dia);
+  }
+  if (f.categoriaId !== null && f.categoriaId !== m.categoriaId) c.categoriaId = f.categoriaId;
+  if (f.tipo !== m.tipo) c.tipo = f.tipo;
+  const nota = f.nota.trim() || null;
+  if (nota !== m.nota) c.nota = nota;
+  if (f.aplicarAlComercio && m.fuente !== 'manual' && c.categoriaId !== undefined) c.aplicarAlComercio = true;
+  return Object.keys(c).length ? c : null;
+}

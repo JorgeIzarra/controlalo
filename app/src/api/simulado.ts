@@ -11,7 +11,7 @@ const fecha = (n: number) => {
   return `${mes}-${String(Math.max(1, hoy - n)).padStart(2, '0')}T17:00:00Z`;
 };
 
-const categorias: T.Categoria[] = [
+let categorias: T.Categoria[] = [
   { id: 1, nombre: 'Comida', icono: 'food', orden: 1, activa: true },
   { id: 2, nombre: 'Supermercado', icono: 'cart', orden: 2, activa: true },
   { id: 3, nombre: 'Transporte', icono: 'car', orden: 3, activa: true },
@@ -55,12 +55,15 @@ let movimientos: T.Movimiento[] = [
   { ...base, id: 13, fechaUtc: fecha(17), comercio: 'FONDA DE EJEMPLO', monto: 12.5, categoriaId: 1 },
 ];
 
-const PRESUPUESTO = 900;
-const LIMITES: Record<number, number> = { 1: 180, 2: 280, 3: 120, 4: 75 };
+/** Clave 0 = global. */
+const presupuestos = new Map<number, number | null>([[0, 900], [1, 180], [2, 280], [3, 120], [4, 75]]);
+
+const delMes = (m: string) => movimientos.filter((x) => diaPanama(x.fechaUtc).startsWith(m));
 
 // Imita a la API solo para el modo simulado: los cálculos reales viven en C# (8.4).
 function resumenDe(m: string): T.Resumen {
-  const gastos = movimientos.filter((x) => x.fechaUtc.startsWith(m) && x.tipo === 'Gasto');
+  const gastos = delMes(m).filter((x) => x.tipo === 'Gasto');
+  const global = presupuestos.get(0) ?? null;
   const centavos = (n: number) => Math.round(n * 100) / 100;
   const suma = (lista: T.Movimiento[]) => centavos(lista.reduce((t, x) => t + x.monto, 0));
   const porcentaje = (g: number, l: number | null) => (l ? Math.trunc((g * 10_000) / l) / 100 : null);
@@ -71,35 +74,35 @@ function resumenDe(m: string): T.Resumen {
   const cats = categorias
     .map((c) => {
       const total = suma(gastos.filter((x) => x.categoriaId === c.id));
-      const limite = LIMITES[c.id] ?? null;
+      const limite = presupuestos.get(c.id) ?? null;
       return { categoriaId: c.id, nombre: c.nombre, icono: c.icono, gastado: total, limite, porcentajeUsado: porcentaje(total, limite) };
     })
     .filter((c) => c.gastado > 0 || c.limite !== null);
   const nivel = (g: number, l: number | null) => (l === null || g <= 0 ? null : g >= l ? 100 : g >= l * 0.8 ? 80 : null);
-  const alertas = [{ categoriaId: null, gastado, limite: PRESUPUESTO }, ...cats].flatMap((c): T.Alerta[] => {
+  const alertas = [{ categoriaId: null, gastado, limite: global }, ...cats].flatMap((c): T.Alerta[] => {
     const n = nivel(c.gastado, c.limite);
     return n ? [{ nivel: n, categoriaId: c.categoriaId }] : [];
   });
   return {
     mes: m,
-    presupuesto: PRESUPUESTO,
+    presupuesto: global,
     gastado,
-    restante: centavos(PRESUPUESTO - gastado),
-    porcentajeUsado: porcentaje(gastado, PRESUPUESTO),
+    restante: global === null ? null : centavos(global - gastado),
+    porcentajeUsado: porcentaje(gastado, global),
     promedioDiario: dias ? centavos(gastado / dias) : null,
     proyeccion: dias ? centavos((gastado * diasDelMes) / dias) : null,
     categorias: cats,
     alertas,
-    porRevisar: gastos.filter((x) => x.porRevisar).length,
+    porRevisar: delMes(m).filter((x) => x.porRevisar).length,
     avisosNoLeidos: avisos.filter((a) => !a.resuelto).length,
   };
 }
 
-const reglas: T.Regla[] = [
+let reglas: T.Regla[] = [
   { id: 1, patron: 'RESTAURANTE', tipoCoincidencia: 'Contiene', accion: 'Categoria', categoriaId: 1, motivoExclusion: null },
 ];
 
-const avisos: T.Aviso[] = [
+let avisos: T.Aviso[] = [
   { id: 1, fechaUtc: fecha(2), asunto: 'Aviso de ejemplo ilegible', motivo: 'FormatoDesconocido', resuelto: false },
 ];
 
@@ -111,14 +114,30 @@ function buscar<E extends { id: number }>(lista: E[], id: number): E {
   return e;
 }
 
-function editar(id: number, cambio: T.CambioMovimiento) {
-  const m = Object.assign(buscar(movimientos, id), cambio);
+function editar(id: number, { aplicarAlComercio, ...cambio }: T.CambioMovimiento) {
+  const antes = buscar(movimientos, id);
+  const m = { ...antes, ...cambio } as T.Movimiento;
+  if (cambio.categoriaId !== undefined || cambio.tipo !== undefined) {
+    m.clasificacionManual = true;
+    m.porRevisar = false;
+  }
   if (m.tipo === 'Gasto') {
     m.categoriaId ??= SIN_CATEGORIA;
     m.motivoExclusion = null;
+  } else {
+    m.motivoExclusion ??= 'Excluido a mano';
   }
+  if (aplicarAlComercio && cambio.categoriaId !== undefined) {
+    const regla = { patron: m.comercio.toUpperCase(), tipoCoincidencia: 'Exacto' as const, accion: 'Categoria' as const, categoriaId: cambio.categoriaId, motivoExclusion: null };
+    const igual = reglas.find((r) => r.patron === regla.patron && r.tipoCoincidencia === 'Exacto');
+    reglas = igual ? reglas.map((r) => (r === igual ? { ...regla, id: r.id } : r)) : [...reglas, { ...regla, id: siguienteId(reglas) }];
+  }
+  movimientos = ordenar(movimientos.map((x) => (x === antes ? m : x)));
   return m;
 }
+
+const ordenar = (lista: T.Movimiento[]) => [...lista].sort((a, b) => b.fechaUtc.localeCompare(a.fechaUtc) || b.id - a.id);
+const copias = <E extends object>(lista: E[]) => lista.map((x) => ({ ...x }));
 
 const quitar = <E extends { id: number }>(lista: E[], id: number) => lista.splice(lista.indexOf(buscar(lista, id)), 1);
 
@@ -127,13 +146,14 @@ export const apiSimulada: Api = {
   yo: async () => ({ sub: 'simulado' }),
   resumen: async (m) => resumenDe(m),
 
-  movimientos: async ({ mes: m, categoriaId, tipo, q, pagina = 1, tamano = 50 } = {}) => {
+  movimientos: async ({ mes: m, categoriaId, tipo, q, porRevisar, pagina = 1, tamano = 50 } = {}) => {
     const todos = movimientos.filter(
       (x) =>
-        (!m || x.fechaUtc.startsWith(m)) &&
+        (!m || diaPanama(x.fechaUtc).startsWith(m)) &&
+        (!porRevisar || x.porRevisar) &&
         (categoriaId === undefined || x.categoriaId === categoriaId) &&
         (!tipo || x.tipo === tipo) &&
-        (!q || x.comercio.toLowerCase().includes(q.toLowerCase())),
+        (!q || `${x.comercio} ${x.nota ?? ''}`.toLowerCase().includes(q.toLowerCase())),
     );
     return { elementos: todos.slice((pagina - 1) * tamano, pagina * tamano), total: todos.length, pagina, tamano };
   },
@@ -148,46 +168,50 @@ export const apiSimulada: Api = {
       tipoCompra: null,
       estadoBanco: null,
     };
-    movimientos = [...movimientos, m];
+    movimientos = ordenar([...movimientos, m]);
     return m;
   },
-  editarMovimiento: async (id, { aplicarAlComercio, ...cambio }) => editar(id, cambio),
+  editarMovimiento: async (id, cambio) => editar(id, cambio),
   editarMovimientos: async ({ ids, ...cambio }) => ids.forEach((id) => editar(id, cambio)),
   borrarMovimiento: async (id) => {
     if (buscar(movimientos, id).fuente !== 'manual') throw new ErrorApi(409, 'Solo se borran los movimientos manuales.');
     quitar(movimientos, id);
   },
 
-  categorias: async () => [...categorias],
+  categorias: async () => copias(categorias),
   crearCategoria: async (c) => {
-    const nueva = { ...c, id: siguienteId(categorias), activa: true };
-    categorias.push(nueva);
+    const nueva = { orden: categorias.length + 1, ...c, id: siguienteId(categorias), activa: true };
+    categorias = [...categorias, nueva];
     return nueva;
   },
-  editarCategoria: async (c) => Object.assign(buscar(categorias, c.id), c),
+  editarCategoria: async (c) => {
+    buscar(categorias, c.id);
+    categorias = categorias.map((x) => (x.id === c.id ? { ...c } : x));
+    return c;
+  },
   borrarCategoria: async (id) => {
-    buscar(categorias, id).activa = false;
+    categorias = categorias.map((x) => (x.id === id ? { ...x, activa: false } : x));
   },
 
-  presupuestos: async () => [
-    { categoriaId: null, montoMensual: PRESUPUESTO, vigenteDesde: mes },
-    ...Object.entries(LIMITES).map(([id, montoMensual]) => ({ categoriaId: Number(id), montoMensual, vigenteDesde: mes })),
-  ],
-  guardarPresupuesto: async () => {},
+  presupuestos: async () => [...presupuestos].map(([id, montoMensual]) => ({ categoriaId: id || null, montoMensual, vigenteDesde: mes })),
+  guardarPresupuesto: async (p) => {
+    presupuestos.set(p.categoriaId ?? 0, p.montoMensual);
+  },
 
-  reglas: async () => [...reglas],
+  reglas: async () => copias(reglas),
   crearRegla: async ({ aplicarAExistentes, ...r }) => {
     const nueva = { ...r, id: siguienteId(reglas) };
-    reglas.push(nueva);
+    reglas = [...reglas, nueva];
     return nueva;
   },
   borrarRegla: async (id) => {
     quitar(reglas, id);
   },
 
-  avisos: async () => [...avisos],
+  avisos: async () => copias(avisos),
   resolverAviso: async (id) => {
-    buscar(avisos, id).resuelto = true;
+    buscar(avisos, id);
+    avisos = avisos.map((a) => (a.id === id ? { ...a, resuelto: true } : a));
   },
 
   exportar: async (formato) =>

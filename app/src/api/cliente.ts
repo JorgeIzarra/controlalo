@@ -25,7 +25,7 @@ export interface OpcionesApi {
   esperaMaximaMs?: number;
 }
 
-type Consulta = Record<string, string | number | undefined>;
+type Consulta = Record<string, string | number | boolean | undefined>;
 
 export function crearApi({ baseUrl, obtenerToken, sesionVencida, fetch: pedir, esperaMaximaMs = 70_000 }: OpcionesApi) {
   async function enviar(metodo: string, ruta: string, token: string | null, cuerpo?: unknown) {

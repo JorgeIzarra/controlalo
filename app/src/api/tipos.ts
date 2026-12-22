@@ -63,6 +63,7 @@ export interface FiltroMovimientos {
   categoriaId?: number;
   tipo?: TipoMovimiento;
   q?: string;
+  porRevisar?: boolean;
   pagina?: number;
   tamano?: number;
 }
@@ -107,7 +108,8 @@ export interface Categoria {
   activa: boolean;
 }
 
-export type CategoriaNueva = Pick<Categoria, 'nombre' | 'icono' | 'orden'>;
+/** Sin `orden`, la API la pone al final. */
+export type CategoriaNueva = Pick<Categoria, 'nombre' | 'icono'> & { orden?: number };
 
 export interface Presupuesto {
   /** null = global */
