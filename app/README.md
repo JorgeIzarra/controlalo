@@ -11,7 +11,8 @@ Solo valores públicos: terminan dentro del build. Crea `app/.env.local` (git lo
 | `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | ID del cliente OAuth **web**; también en Android (es el `aud` del token) |
 
 ```
-EXPO_PUBLIC_MODO_SIMULADO=1 npx expo start
+EXPO_PUBLIC_MODO_SIMULADO=1 npx expo start --web
+EXPO_PUBLIC_MODO_SIMULADO=1 npx expo start --go   # Expo Go (sin --go busca la development build)
 npx expo export -p web      # build web en dist/
 ```
 

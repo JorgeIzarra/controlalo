@@ -10,7 +10,7 @@ focusManager.setFocused(true);
 
 /** Red, tiempo agotado o servidor (base en pausa). Un 4xx no mejora repitiendo. */
 export function reintentar(fallos: number, error: unknown) {
-  if (!(error instanceof ErrorApi)) return false;
+  if (!(error instanceof ErrorApi) || error.agotado) return false;
   const { estado } = error;
   return fallos < 5 && (estado === 0 || estado === 408 || estado === 429 || estado >= 500);
 }

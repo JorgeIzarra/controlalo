@@ -69,7 +69,7 @@ test('un fallo de red es estado 0', async () => {
       throw new TypeError('red');
     },
   });
-  await expect(api.salud()).rejects.toMatchObject({ estado: 0 });
+  await expect(api.salud()).rejects.toMatchObject({ estado: 0, agotado: false });
 });
 
 test('corta una petición que no responde', async () => {
@@ -81,5 +81,12 @@ test('corta una petición que no responde', async () => {
     fetch: ((_u: string, init: RequestInit) =>
       new Promise((_r, rechazar) => init.signal!.addEventListener('abort', () => rechazar(new Error('abort'))))) as unknown as typeof fetch,
   });
-  await expect(api.salud()).rejects.toMatchObject({ estado: 0 });
+  await expect(api.salud()).rejects.toMatchObject({ estado: 0, agotado: true });
+});
+
+test('sin sesión no sale a la red', async () => {
+  const pedir = jest.fn();
+  const api = crearApi({ baseUrl: '', obtenerToken: async () => null, sesionVencida: () => {}, fetch: pedir });
+  await expect(api.categorias()).rejects.toMatchObject({ estado: 401 });
+  expect(pedir).not.toHaveBeenCalled();
 });

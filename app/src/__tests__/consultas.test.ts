@@ -52,5 +52,6 @@ test('solo reintenta red y servidor', () => {
   expect([0, 408, 429, 500, 503].every((e) => reintentar(0, new ErrorApi(e, '')))).toBe(true);
   expect([400, 401, 403, 404].some((e) => reintentar(0, new ErrorApi(e, '')))).toBe(false);
   expect(reintentar(0, new Error('otro'))).toBe(false);
+  expect(reintentar(0, new ErrorApi(0, '', undefined, undefined, true))).toBe(false);
   expect([0, 1, 2, 3, 4].map(espera)).toEqual([2000, 4000, 8000, 16000, 30000]);
 });

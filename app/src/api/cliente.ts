@@ -8,6 +8,8 @@ export class ErrorApi extends Error {
     public detalle?: string,
     /** Solo en el 403 de /me (PRD 9.4) */
     public sub?: string,
+    /** Ya se esperó el máximo: no se reintenta. */
+    public agotado = false,
   ) {
     super(mensaje);
     this.name = 'ErrorApi';
@@ -41,7 +43,7 @@ export function crearApi({ baseUrl, obtenerToken, sesionVencida, fetch: pedir, e
       });
       return { ok: r.ok, estado: r.status, texto: await r.text() };
     } catch {
-      throw new ErrorApi(0, 'No se pudo conectar con el servidor.');
+      throw new ErrorApi(0, 'No se pudo conectar con el servidor.', undefined, undefined, control.signal.aborted);
     } finally {
       clearTimeout(reloj);
     }
@@ -49,6 +51,8 @@ export function crearApi({ baseUrl, obtenerToken, sesionVencida, fetch: pedir, e
 
   async function llamar(metodo: string, ruta: string, cuerpo?: unknown, publica = false): Promise<string> {
     const token = publica ? null : await obtenerToken();
+    // Sin sesión no se sale a la red: un 401 tardío forzaría una renovación justo después de entrar.
+    if (!publica && !token) throw new ErrorApi(401, 'Inicia sesión para continuar.');
     let r = await enviar(metodo, ruta, token, cuerpo);
     if (r.estado === 401 && !publica) {
       // Un 401 no llegó a ejecutar nada: se puede repetir una vez, también si es un POST.
