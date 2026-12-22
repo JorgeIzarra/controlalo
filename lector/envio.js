@@ -210,6 +210,7 @@ function crearEnvio(deps) {
     guardarUltimaFechaProcesada,
     leerIdsAceptados,
     registrarIdsAceptados,
+    idsVigentes,
     procesarLote,
   };
 }

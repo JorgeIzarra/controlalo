@@ -18,7 +18,7 @@ function mensaje(id, recibido = T0 - HORA, texto = COMPRA, asunto = "Transaccion
 }
 
 function entorno({ mensajes = [], responder } = {}) {
-  const e = { ahora: T0, mensajes, llamadas: [], logs: [], consultas: [], disparadores: [], props: new Map() };
+  const e = { ahora: T0, mensajes, llamadas: [], logs: [], consultas: [], disparadores: [], props: new Map(), descargas: [], liberados: 0 };
   e.props.set("CONTROLALO_API_BASE_URL", "https://x.test/api/");
   e.props.set("CONTROLALO_INGEST_KEY", "clave-inventada");
   e.responder = responder || ((ruta, cuerpo) => ({ codigo: 200, texto: JSON.stringify({ recibidos: cuerpo.length, rechazados: [] }) }));
@@ -29,14 +29,27 @@ function entorno({ mensajes = [], responder } = {}) {
   const contexto = vm.createContext({
     Date: Reloj,
     console: { info: registrar, log: registrar, warn: registrar, error: registrar },
+    LockService: {
+      getScriptLock: () => ({
+        tryLock: () => !e.ocupado,
+        releaseLock: () => { e.liberados++; },
+      }),
+    },
     Gmail: { Users: { Messages: {
-      list(_usuario, { q }) {
+      list(_usuario, { q, maxResults, pageToken }) {
         e.consultas.push(q);
         e.ahora += e.duracionBusqueda || 0;
-        const despues = Number(q.match(/after:(\d+)/)[1]) * 1000;
-        return { messages: e.mensajes.filter((m) => m.recibido > despues).map((m) => ({ id: m.id })) };
+        const despues = Number((q.match(/after:(\d+)/) || [0, 0])[1]) * 1000;
+        const todos = e.mensajes.filter((m) => m.recibido > despues).sort((a, b) => b.recibido - a.recibido);
+        const desde = Number(pageToken || 0);
+        if (e.cortarEnPagina && desde > 0) throw new Error("corte por tiempo");
+        return {
+          messages: todos.slice(desde, desde + maxResults).map((m) => ({ id: m.id })),
+          nextPageToken: desde + maxResults < todos.length ? String(desde + maxResults) : undefined,
+        };
       },
       get(_usuario, id) {
+        e.descargas.push(id);
         const m = e.mensajes.find((x) => x.id === id);
         const bytes = Buffer.from(m.texto, "utf8");
         const data = m.comoBytes ? [...bytes] : bytes.toString("base64url");
@@ -263,14 +276,124 @@ test("instalar deja un único disparador cada 5 minutos", () => {
   assert.deepStrictEqual(e.disparadores.map((d) => [d.getHandlerFunction(), d.minutos]), [["ejecutar", 5]]);
 });
 
-test("capturarEjemplo registra el cuerpo sin nombre, tarjeta ni ID", () => {
-  const texto = `${COMPRA.replace("NOMBRE APELLIDO EJEMPLO", "ZUTANA PERENCEJA")}\nGracias, Perenceja. Zutana  Perenceja\ntarjeta terminada en: 9876\n****9876 ************9876\nalguien@ejemplo.test`;
-  const e = entorno({ mensajes: [mensaje("idPrivado", T0, texto)] });
-  const salida = e.gas.capturarEjemplo("idPrivado");
-  assert.deepStrictEqual(e.logs, [salida]);
-  assert.doesNotMatch(salida, /zutana|perenceja|1234|9876|idPrivado|alguien@/i);
-  assert.match(salida, /RESTAURANTE EJEMPLO/);
+test("importarDesde recorre todas las páginas", () => {
+  const e = entorno({ mensajes: muchos(250) });
+  e.gas.importarDesde("2026-05-01");
+  assert.equal(e.enviados("/ingest/bac").flat().length, 250);
+  assert.equal(e.consultas.length, 3);
+});
+
+test("un corte a mitad conserva lo enviado y al repetir no se vuelve a descargar", () => {
+  const e = entorno({ mensajes: muchos(150) });
+  e.cortarEnPagina = true;
+  assert.throws(() => e.gas.importarDesde("2026-05-01"), /corte/);
+  assert.equal(e.enviados("/ingest/bac").flat().length, 100);
+  assert.equal(e.marca(), null);
+  e.cortarEnPagina = false;
+  e.descargas = [];
+  e.gas.importarDesde("2026-05-01");
+  assert.equal(e.descargas.length, 50);
+  assert.equal(e.enviados("/ingest/bac").flat().length, 150);
+  assert.notEqual(e.marca(), null);
+});
+
+test("si falla el envío de una página, las demás se envían y la marca no avanza", () => {
+  const e = entorno({ mensajes: muchos(150) });
+  let n = 0;
+  const ok = e.responder;
+  e.responder = (ruta, cuerpo) => (++n === 1 ? { codigo: 500, texto: "" } : ok(ruta, cuerpo));
+  assert.throws(() => e.gas.ejecutar(), /500/);
+  assert.equal(e.enviados("/ingest/bac").at(-1).length, 50);
+  assert.equal(e.marca(), null);
+});
+
+test("con otra ejecución en curso, ejecutar se omite e importarDesde falla", () => {
+  const e = entorno({ mensajes: [mensaje("m1")] });
+  e.ocupado = true;
+  e.gas.ejecutar();
+  assert.throws(() => e.gas.importarDesde("2026-05-01"), /otra ejecución/);
+  assert.equal(e.consultas.length + e.llamadas.length, 0);
+  assert.equal(e.liberados, 0);
+});
+
+test("el candado se libera aunque la ejecución falle", () => {
+  const e = entorno({ mensajes: [mensaje("m1")], responder: falla("/ingest/bac") });
+  assert.throws(() => e.gas.ejecutar());
+  assert.throws(() => e.gas.importarDesde("2026-05-01"));
+  assert.equal(e.liberados, 2);
+});
+
+test("importarDesdeFecha lee la propiedad y exige que sea una fecha válida", () => {
+  const e = entorno({ mensajes: [mensaje("m1")] });
+  assert.throws(() => e.gas.importarDesdeFecha(), /Fecha inválida/);
+  e.props.set("CONTROLALO_IMPORTAR_DESDE", "2026-13-01");
+  assert.throws(() => e.gas.importarDesdeFecha(), /Fecha inválida/);
+  e.props.set("CONTROLALO_IMPORTAR_DESDE", "2026-05-01");
+  e.gas.importarDesdeFecha();
+  assert.match(e.consultas[0], new RegExp(`after:${Date.parse("2026-05-01T05:00:00Z") / 1000}$`));
+  assert.equal(e.llamadas.length, 1);
+});
+
+test("capturarUltimoEjemplo toma el aviso más reciente", () => {
+  const e = entorno({ mensajes: [mensaje("viejo", T0 - DIA, "Estimado/a: A B"), mensaje("nuevo", T0, COMPRA)] });
+  assert.match(e.gas.capturarUltimoEjemplo(), /USD 8\.40/);
+  assert.throws(() => entorno().gas.capturarUltimoEjemplo(), /No hay avisos/);
+});
+
+// Datos inventados. Cada caso lleva una sola posible fuga en un texto por lo demás limpio.
+const ID = "19abc0ffee1234de";
+const NOMBRE = "ZUTANA PERENCEJA";
+const RESTO = "Detalles del movimiento:\nRESTAURANTE EJEMPLO\nUSD 8.40\nUSD 1234.50\n2026/03/10-13:20:05";
+const capturar = (texto) => {
+  const e = entorno({ mensajes: [mensaje(ID, T0, texto)] });
+  return { e, correr: () => e.gas.capturarEjemplo(ID) };
+};
+
+const fugas = [
+  ["saludo sin espacio", `Estimado/a:${NOMBRE}\nGracias, Perenceja`, /zutana|perenceja/i],
+  ["saludo con espacio antes de los dos puntos", `Estimado/a : ${NOMBRE}\nGracias, Zutana`, /zutana|perenceja/i],
+  ["saludo sin dos puntos", `Estimada ${NOMBRE}\nGracias, Perenceja`, /zutana|perenceja/i],
+  ["saludo con asteriscos", `*Estimado/a:* ${NOMBRE}\nGracias, Perenceja`, /zutana|perenceja/i],
+  ["apellido, nombre", "Estimado/a: PERENCEJA, ZUTANA\nGracias, Zutana", /zutana|perenceja/i],
+  ["nombre con y sin acento", "Estimado/a: ZUTANÁ PÉREZ\nTitular: Zutana Perez", /zutan|p[eé]rez/i],
+  ["apellido de dos letras", "Estimado/a: ZUTANA LI\nSr. Li", /zutana|\bli\b/i],
+  ["terminada en entre asteriscos", `Estimado/a: ${NOMBRE}\nterminada en *9876*`, /9876/],
+  ["tarjeta en grupos de 4", `Estimado/a: ${NOMBRE}\nTarjeta 1234 5678 9012 3456`, /1234 |5678|9012|3456/],
+  ["tarjeta tras un código de moneda", `Estimado/a: ${NOMBRE}\nREF 9876`, /9876/],
+  ["ID dentro de una URL", `Estimado/a: ${NOMBRE}\n<https://correo.ejemplo.test/ver?m=${ID}&c=abc>`, /19abc|ejemplo\.test/],
+  ["ID suelto", `Estimado/a: ${NOMBRE}\nReferencia ${ID}`, /19abc|ffee/],
+  ["correo", `Estimado/a: ${NOMBRE}\nalguien@ejemplo.test`, /alguien/],
+];
+
+for (const [caso, texto, fuga] of fugas) {
+  test(`capturarEjemplo no filtra: ${caso}`, () => {
+    const { e, correr } = capturar(`${texto}\n${RESTO}`);
+    const salida = correr();
+    assert.deepStrictEqual(e.logs, [salida]);
+    assert.doesNotMatch(salida, fuga);
+    assert.ok(salida.endsWith(RESTO), salida);
+  });
+}
+
+const sinSaludo = [
+  ["sin saludo", `Hola\nTitular: ${NOMBRE}`],
+  ["saludo sin nombre en su línea", `Estimado/a:\n\n${NOMBRE}`],
+  ["saludo genérico", `Estimado cliente:\nTitular: ${NOMBRE}`],
+  ["saludo en plural", `Estimados señores\nTitular: ${NOMBRE}`],
+];
+
+for (const [caso, texto] of sinSaludo) {
+  test(`capturarEjemplo falla sin registrar: ${caso}`, () => {
+    const { e, correr } = capturar(`${texto}\n${RESTO}`);
+    assert.throws(correr, (error) => !/zutana|19abc/i.test(error.message) && /saludo/.test(error.message));
+    assert.deepStrictEqual(e.logs, []);
+  });
+}
+
+test("capturarEjemplo conserva el formato del Apéndice A", () => {
+  const { correr } = capturar(COMPRA);
+  const salida = correr();
+  assert.doesNotMatch(salida, /APELLIDO|1234/);
   assert.match(salida, /terminada en\nXXXX/);
-  assert.match(salida, /terminada en: XXXX/);
-  assert.match(salida, /\*\*\*\*XXXX/);
+  assert.match(salida, /USD 8\.40/);
 });
