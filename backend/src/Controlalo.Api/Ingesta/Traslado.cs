@@ -38,10 +38,11 @@ public class Traslado(Bufer bufer, IServiceScopeFactory ambitos, ILoggerFactory 
             {
                 await TrasladarAsync(db, await bufer.LeerAsync(ct), ct);
             }
-            catch (RequestFailedException ex)
+            // Sin conexión, el SDK de Azure lanza AggregateException tras sus reintentos.
+            catch (Exception ex) when (ex is RequestFailedException or AggregateException)
             {
                 // Lo pendiente sigue en el búfer; el usuario puede ver lo que ya está en SQL.
-                _log.LogError("Búfer no disponible: {Codigo}", ex.Status);
+                _log.LogError("Búfer no disponible: {Tipo}", ex.GetType().Name);
             }
         }
         finally

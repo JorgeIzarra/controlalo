@@ -71,7 +71,8 @@ public class Tuberia(
         }
         catch (Exception) when (http.RequestAborted.IsCancellationRequested)
         {
-            http.Response.StatusCode = 499; // el cliente se fue: no es un fallo de la API
+            // El cliente se fue: no es un fallo de la API.
+            if (!http.Response.HasStarted) http.Response.StatusCode = 499;
         }
         catch (Exception ex)
         {

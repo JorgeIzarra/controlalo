@@ -115,6 +115,25 @@ public class IntegracionTests
     }
 
     [Fact]
+    public async Task Un_texto_con_UTF16_roto_no_tumba_el_lote()
+    {
+        await using var api = ApiDePrueba.ConContenedores();
+        var lote = """
+            [{"messageId":"roto","receivedAt":"2026-03-10T19:20:12Z","merchant":"\ud800","amount":1,"currency":"USD","status":"Aprobada"},
+             {"messageId":"bueno","receivedAt":"2026-03-10T19:20:12Z","merchant":"TIENDA EJEMPLO","amount":1,"currency":"USD","status":"Aprobada"}]
+            """;
+
+        var r = await api.Pedir(Post, "/api/ingest/bac", lote, clave: ApiDePrueba.Clave);
+
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        Assert.Equal("bueno", (await api.Base(async db =>
+        {
+            await api.Usuario(Get, "/api/movimientos");
+            return await db.Movimientos.SingleAsync();
+        })).IdExterno);
+    }
+
+    [Fact]
     public async Task Los_duplicados_se_descartan_al_trasladar_tambien_con_peticiones_a_la_vez()
     {
         await using var api = ApiDePrueba.ConContenedores();
