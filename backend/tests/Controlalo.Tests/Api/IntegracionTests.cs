@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Azure.Data.Tables;
 using Controlalo.Api.Datos;
 using Controlalo.Api.Funciones;
 using Controlalo.Api.Ingesta;
@@ -131,6 +132,83 @@ public class IntegracionTests
             await api.Usuario(Get, "/api/movimientos");
             return await db.Movimientos.SingleAsync();
         })).IdExterno);
+    }
+
+    private sealed class Reloj : TimeProvider
+    {
+        public TimeSpan Adelanto { get; set; }
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + Adelanto;
+    }
+
+    [Fact]
+    public async Task Una_entrada_corrupta_se_conserva_sin_frenar_y_al_vencer_deja_un_aviso()
+    {
+        var reloj = new Reloj();
+        await using var api = ApiDePrueba.ConContenedores(cambios: s => s.AddSingleton<TimeProvider>(reloj));
+        await Ingerir(api, Compra("bueno")); // crea la tabla
+        var tabla = api.Servicios.GetRequiredService<TableClient>();
+        string[] corruptas = ["no es JSON", """{"messageId":"a-medias"}""", """{"messageId":"nulos","merchant":null}"""];
+        for (var i = 0; i < corruptas.Length; i++)
+            await tabla.AddEntityAsync(new TableEntity(Bufer.Movimientos, "0" + i) { ["Datos"] = corruptas[i] });
+        await tabla.AddEntityAsync(new TableEntity(Bufer.Movimientos, "09") { ["Datos"] = 5 });
+
+        Assert.Single(await Movimientos(api));
+        Assert.Equal(4, await EnBufer(api));
+        Assert.Equal(0, (await api.Usuario(Get, "/api/avisos")).GetArrayLength());
+
+        reloj.Adelanto = Traslado.Retencion - TimeSpan.FromHours(1);
+        await api.Usuario(Get, "/api/movimientos");
+        Assert.Equal(4, await EnBufer(api));
+
+        reloj.Adelanto = Traslado.Retencion + TimeSpan.FromHours(1);
+        var avisos = (await api.Usuario(Get, "/api/avisos")).EnumerateArray().ToList();
+        Assert.Equal(0, await EnBufer(api));
+        Assert.Equal(4, avisos.Count);
+        var ids = await api.Base(db => db.AvisosNoLeidos.Select(a => a.IdExterno).ToListAsync());
+        Assert.Contains("a-medias", ids);
+        Assert.Contains("nulos", ids);
+        Assert.Equal(2, ids.Count(id => id.StartsWith("sin-id-")));
+    }
+
+    [Fact]
+    public async Task Una_caida_del_bufer_no_tumba_la_peticion_de_usuario()
+    {
+        var sinNadie = new TableClient(
+            new Uri("http://127.0.0.1:1/cuenta"), "bufer",
+            new TableSharedKeyCredential("cuenta", Convert.ToBase64String(new byte[32])),
+            new TableClientOptions { Retry = { MaxRetries = 1 } });
+        await using var api = ApiDePrueba.ConContenedores(cambios: s => s.AddSingleton(sinNadie));
+
+        Assert.Equal(10, (await api.Usuario(Get, "/api/categorias")).GetArrayLength());
+        Assert.Contains(api.Logs, l => l.StartsWith("Búfer no disponible"));
+    }
+
+    [Fact]
+    public async Task Un_texto_JSON_roto_en_cualquier_cuerpo_es_un_400()
+    {
+        await using var api = ApiDePrueba.ConContenedores();
+        await Ingerir(api, Compra("m1"));
+        var id = Id(Assert.Single(await Movimientos(api)));
+        const string Roto = "\"\\ud800\"";
+        (HttpMethod, string, string)[] casos =
+        [
+            (Patch, $"/api/movimientos/{id}", $$"""{"nota":{{Roto}}}"""),
+            (Patch, $"/api/movimientos/{id}", $$"""{"comercio":{{Roto}}}"""),
+            (Patch, $"/api/movimientos/{id}", $$"""{"tipo":{{Roto}}}"""),
+            (Post, "/api/movimientos", $$"""{"fechaUtc":"2026-03-05T12:00:00Z","monto":1,"comercio":{{Roto}}}"""),
+            (Post, "/api/movimientos", $$"""{"fechaUtc":{{Roto}},"monto":1,"comercio":"x"}"""),
+            (Patch, "/api/movimientos", $$"""{"ids":[{{id}}],"tipo":{{Roto}}}"""),
+            (Post, "/api/categorias", $$"""{"nombre":{{Roto}},"icono":"paw"}"""),
+            (Put, "/api/categorias", $$"""{"id":1,"nombre":"x","icono":{{Roto}}}"""),
+            (Put, "/api/presupuestos", $$"""{"montoMensual":1,"vigenteDesde":{{Roto}}}"""),
+            (Post, "/api/reglas", $$"""{"patron":{{Roto}},"tipoCoincidencia":"Exacto","accion":"Excluir"}"""),
+            (Post, "/api/reglas", $$"""{"patron":"x","tipoCoincidencia":"Exacto","accion":"Excluir","motivoExclusion":{{Roto}}}"""),
+        ];
+        foreach (var (metodo, ruta, cuerpo) in casos)
+        {
+            var r = await api.Pedir(metodo, ruta, cuerpo, ApiDePrueba.Token());
+            Assert.True(r.StatusCode == HttpStatusCode.BadRequest, $"{metodo} {ruta} {cuerpo}: {(int)r.StatusCode}");
+        }
     }
 
     [Fact]

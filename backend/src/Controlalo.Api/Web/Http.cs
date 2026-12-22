@@ -48,9 +48,23 @@ public static class Http
             return await JsonSerializer.DeserializeAsync<T>(req.Body, Json, req.HttpContext.RequestAborted)
                 ?? throw new Fallo(400, "Falta el cuerpo de la petición.");
         }
-        catch (JsonException)
+        // InvalidOperationException: texto JSON roto, como "\ud800".
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             throw new Fallo(400, "El cuerpo de la petición no es válido.");
+        }
+    }
+
+    /// <summary>El texto, o null si trae UTF-16 o UTF-8 roto.</summary>
+    public static string? TextoSano(this JsonElement v)
+    {
+        try
+        {
+            return v.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
         }
     }
 

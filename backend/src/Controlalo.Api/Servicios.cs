@@ -1,4 +1,5 @@
 using Azure.Data.Tables;
+using Azure.Identity;
 using Controlalo.Api.Datos;
 using Controlalo.Api.Ingesta;
 using Controlalo.Api.Web;
@@ -16,7 +17,9 @@ public static class Servicios
     {
         servicios.AddDbContext<ControlaloDb>(o =>
             o.UseSqlServer(config["SQL_CONNECTION"] ?? "", sql => sql.EnableRetryOnFailure()));
-        servicios.AddSingleton(_ => new Bufer(new TableClient(config["AzureWebJobsStorage"], "bufer")));
+        servicios.AddSingleton(_ => TablaDelBufer(config));
+        servicios.AddSingleton<Bufer>();
+        servicios.AddSingleton(TimeProvider.System);
         servicios.AddSingleton(Tuberia.ClavesDeGoogle());
         servicios.AddSingleton<Traslado>();
         servicios.AddSingleton<Tuberia>();
@@ -25,5 +28,17 @@ public static class Servicios
             .AddFilter((categoria, nivel) => categoria == "Controlalo" ? nivel >= LogLevel.Information : nivel >= LogLevel.Warning)
             .AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None));
         return servicios;
+    }
+
+    /// <summary>La tabla se llama "bufer": la infraestructura debe usar el mismo nombre.</summary>
+    private static TableClient TablaDelBufer(IConfiguration config)
+    {
+        const string tabla = "bufer";
+        // Cadena de conexión en local (Azurite); en Azure, identidad administrada y solo el nombre de la cuenta.
+        return config["AzureWebJobsStorage"] is { Length: > 0 } cadena
+            ? new TableClient(cadena, tabla)
+            : new TableClient(
+                new Uri($"https://{config["AzureWebJobsStorage:accountName"] ?? config["AzureWebJobsStorage__accountName"]}.table.core.windows.net"),
+                tabla, new DefaultAzureCredential());
     }
 }

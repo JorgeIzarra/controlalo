@@ -123,8 +123,10 @@ public class FuncionesMovimientos(ControlaloDb db)
                 if (!m.ClasificacionManual) await ClasificarPorReglas(m, ct);
             }
         }
-        if (cambio.Nota.ValueKind is JsonValueKind.String or JsonValueKind.Null) m.Nota = Nota(cambio.Nota.GetString());
-        else if (cambio.Nota.ValueKind != JsonValueKind.Undefined) throw new Fallo(400, "La nota debe ser un texto.");
+        if (cambio.Nota.ValueKind == JsonValueKind.Null) m.Nota = null;
+        else if (cambio.Nota.ValueKind != JsonValueKind.Undefined)
+            m.Nota = Nota((cambio.Nota.ValueKind == JsonValueKind.String ? cambio.Nota.TextoSano() : null)
+                ?? throw new Fallo(400, "La nota debe ser un texto."));
 
         if (cambio.CategoriaId is { } categoria && categoria != m.CategoriaId) await ExigirCategoria(categoria, ct);
         Reclasificar(m, cambio.CategoriaId, cambio.Tipo);

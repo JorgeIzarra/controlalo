@@ -36,7 +36,7 @@ public class Bufer(TableClient tabla)
         await CrearAsync(ct);
         var entradas = new List<EntradaBufer>();
         await foreach (var e in tabla.QueryAsync<TableEntity>(cancellationToken: ct))
-            entradas.Add(new(e.PartitionKey, e.RowKey, e.GetString("Datos") ?? "", e.Timestamp ?? DateTimeOffset.UtcNow));
+            entradas.Add(new(e.PartitionKey, e.RowKey, e.TryGetValue("Datos", out var d) && d is string texto ? texto : "", e.Timestamp ?? DateTimeOffset.UtcNow));
         return entradas;
     }
 

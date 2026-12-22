@@ -39,7 +39,7 @@ public sealed class ApiDePrueba : IAsyncDisposable
     public const string Sub = "sub-permitido";
     public const string Origen = "http://localhost:8081";
 
-    private static readonly RsaSecurityKey Llave = new(RSA.Create(2048)) { KeyId = "prueba" };
+    internal static readonly RsaSecurityKey Llave = new(RSA.Create(2048)) { KeyId = "prueba" };
     private readonly IHost _host;
     private readonly string? _baseTemporal;
 
@@ -47,7 +47,8 @@ public sealed class ApiDePrueba : IAsyncDisposable
     public HttpClient Http { get; }
     public IServiceProvider Servicios => _host.Services;
 
-    private ApiDePrueba(Dictionary<string, string?> variables, string? baseTemporal)
+    private ApiDePrueba(
+        Dictionary<string, string?> variables, string? baseTemporal, Action<IServiceCollection>? cambios = null)
     {
         _baseTemporal = baseTemporal;
         var config = new ConfigurationBuilder().AddInMemoryCollection(variables).Build();
@@ -63,7 +64,8 @@ public sealed class ApiDePrueba : IAsyncDisposable
                     var google = new OpenIdConnectConfiguration();
                     google.SigningKeys.Add(Llave);
                     s.AddSingleton<BaseConfigurationManager>(new StaticConfigurationManager<OpenIdConnectConfiguration>(google));
-                    s.AddSingleton(_ => new Bufer(new TableClient(config["AzureWebJobsStorage"], tabla)));
+                    s.AddSingleton(_ => new TableClient(config["AzureWebJobsStorage"], tabla));
+                    cambios?.Invoke(s);
                 })
                 .Configure(app =>
                 {
@@ -80,13 +82,13 @@ public sealed class ApiDePrueba : IAsyncDisposable
     public static ApiDePrueba SinContenedores(string sql = "", string clave = Clave) => new(Variables(sql, clave), null);
 
     /// <summary>SQL Server real (variable SQL_CONNECTION) y Azurite, con base y tabla propias.</summary>
-    public static ApiDePrueba ConContenedores(string? sql = null)
+    public static ApiDePrueba ConContenedores(string? sql = null, Action<IServiceCollection>? cambios = null)
     {
         if (sql is not null) return new(Variables(sql, Clave), null);
         var servidor = Environment.GetEnvironmentVariable("SQL_CONNECTION")
             ?? throw new InvalidOperationException("Define SQL_CONNECTION con el SQL Server de pruebas.");
         var cadena = new SqlConnectionStringBuilder(servidor) { InitialCatalog = "controlalo_" + Guid.NewGuid().ToString("N") };
-        return new(Variables(cadena.ConnectionString, Clave), cadena.ConnectionString);
+        return new(Variables(cadena.ConnectionString, Clave), cadena.ConnectionString, cambios);
     }
 
     private static Dictionary<string, string?> Variables(string sql, string clave) => new()

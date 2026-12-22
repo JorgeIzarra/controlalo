@@ -101,19 +101,10 @@ public partial class FuncionesIngesta(Bufer bufer)
         return (new(id, recibido, comercio, monto, moneda, tarjeta, tipoCompra, estado, textoFecha), "");
     }
 
-    private static string? Texto(JsonElement e, string nombre)
-    {
-        if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(nombre, out var v) || v.ValueKind != JsonValueKind.String)
-            return null;
-        try
-        {
-            return v.GetString();
-        }
-        catch (InvalidOperationException)
-        {
-            return null; // UTF-16 roto ("\ud800"): inválido, sin tumbar el lote
-        }
-    }
+    private static string? Texto(JsonElement e, string nombre) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(nombre, out var v) && v.ValueKind == JsonValueKind.String
+            ? v.TextoSano()
+            : null;
 
     private static string? IdDe(JsonElement e, string nombre) =>
         Texto(e, nombre) is { } id && FormatoId().IsMatch(id) ? id : null;

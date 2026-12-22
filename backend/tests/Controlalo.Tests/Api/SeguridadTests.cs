@@ -1,6 +1,11 @@
 using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
+using Controlalo.Api.Web;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 namespace Controlalo.Tests.Api;
@@ -59,6 +64,69 @@ public class SeguridadTests
         Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
         Assert.Equal("application/problem+json", r.Content.Headers.ContentType!.MediaType);
         Assert.Contains("\"sub\":\"sub-nuevo\"", await r.Content.ReadAsStringAsync());
+    }
+
+    public static TheoryData<string, string, HttpStatusCode> TokensTramposos()
+    {
+        var manejador = new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false };
+        string Firmar(
+            string? sub = ApiDePrueba.Sub, string? aud = ApiDePrueba.Cliente, string iss = "https://accounts.google.com",
+            bool conExp = true, SecurityKey? llave = null, string alg = SecurityAlgorithms.RsaSha256) =>
+            manejador.CreateToken(new SecurityTokenDescriptor
+            {
+                Issuer = iss,
+                Audience = aud,
+                Claims = sub is null ? null : new Dictionary<string, object> { ["sub"] = sub },
+                Expires = conExp ? DateTime.UtcNow.AddMinutes(30) : null,
+                SigningCredentials = new(llave ?? ApiDePrueba.Llave, alg),
+            });
+
+        var bueno = Firmar().Split('.');
+        var sinFirma = Base64UrlEncoder.Encode("""{"alg":"none","typ":"JWT"}""") + "." + bueno[1] + ".";
+        // Confusión de algoritmo: HMAC firmado con la clave pública como secreto.
+        var publica = new SymmetricSecurityKey(ApiDePrueba.Llave.Rsa.ExportSubjectPublicKeyInfo()) { KeyId = "prueba" };
+        var datos = new TheoryData<string, string, HttpStatusCode>
+        {
+            // Control: sin trampa, el mismo firmador sí entra.
+            { "bueno", Firmar(), HttpStatusCode.OK },
+        };
+        foreach (var (caso, token) in new[]
+        {
+            ("alg none", sinFirma),
+            ("HS256", Firmar(llave: publica, alg: SecurityAlgorithms.HmacSha256)),
+            ("RS512", Firmar(alg: SecurityAlgorithms.RsaSha512)),
+            ("sin exp", Firmar(conExp: false)),
+            ("sin aud", Firmar(aud: null)),
+            ("sin sub", Firmar(sub: null)),
+            ("iss con barra", Firmar(iss: "https://accounts.google.com/")),
+            ("iss http", Firmar(iss: "http://accounts.google.com")),
+            ("iss con sufijo", Firmar(iss: "accounts.google.com.ejemplo.invalid")),
+        })
+            datos.Add(caso, token, HttpStatusCode.Unauthorized);
+        return datos;
+    }
+
+    [Theory]
+    [MemberData(nameof(TokensTramposos))]
+    public async Task Un_token_tramposo_recibe_401(string caso, string token, HttpStatusCode espera)
+    {
+        await using var api = ApiDePrueba.SinContenedores();
+        var r = await api.Pedir(HttpMethod.Get, "/api/me", token: token);
+        Assert.True(r.StatusCode == espera, $"{caso}: {(int)r.StatusCode}");
+    }
+
+    [Fact]
+    public async Task Un_corte_del_cliente_es_499_y_no_un_error()
+    {
+        await using var api = ApiDePrueba.SinContenedores();
+        var http = new DefaultHttpContext { RequestAborted = new CancellationToken(canceled: true) };
+        http.Request.Method = "GET";
+        http.Request.Path = "/api/health";
+
+        await api.Servicios.GetRequiredService<Tuberia>().InvocarAsync(http, () => throw new OperationCanceledException());
+
+        Assert.Equal(499, http.Response.StatusCode);
+        Assert.DoesNotContain(api.Logs, l => l.Contains("Error"));
     }
 
     [Theory]
