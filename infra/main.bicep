@@ -10,6 +10,8 @@ param staticWebAppName string
 param staticWebAppLocation string = 'centralus'
 param budgetName string = 'controlalo-presupuesto'
 param budgetContactEmail string
+param budgetStartDate string = utcNow('yyyy-MM-01')
+param crearPresupuesto bool = false
 
 @secure()
 param sqlConnection string
@@ -54,16 +56,6 @@ resource deploymentContainer 'Microsoft.Storage/storageAccounts/blobServices/con
   }
 }
 
-resource tableService 'Microsoft.Storage/storageAccounts/tableServices@2023-05-01' = {
-  parent: storage
-  name: 'default'
-}
-
-resource ingestBufferTable 'Microsoft.Storage/storageAccounts/tableServices/tables@2023-05-01' = {
-  parent: tableService
-  name: 'ingesta'
-}
-
 resource sqlServer 'Microsoft.Sql/servers@2023-08-01' = {
   name: sqlServerName
   location: location
@@ -81,6 +73,10 @@ resource sqlServer 'Microsoft.Sql/servers@2023-08-01' = {
   }
 }
 
+// 0.0.0.0 en una regla de firewall no abre Internet: es la marca de Azure para
+// permitir los servicios de Azure (la Function App). No hay red virtual y el
+// servidor es solo Entra, así que fuera de esa marca el acceso exige un token
+// de Entra y el permiso dentro de la base.
 resource sqlAllowAzure 'Microsoft.Sql/servers/firewallRules@2023-08-01' = {
   parent: sqlServer
   name: 'AllowAzureServices'
@@ -106,6 +102,7 @@ resource sqlDatabase 'Microsoft.Sql/servers/databases@2023-08-01' = {
     maxSizeBytes: 34359738368
     useFreeLimit: true
     freeLimitExhaustionBehavior: 'AutoPause'
+    requestedBackupStorageRedundancy: 'Local'
   }
 }
 
@@ -136,7 +133,7 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
       deployment: {
         storage: {
           type: 'blobContainer'
-          value: '${storage.properties.primaryEndpoints.blob}${deploymentContainerName}'
+          value: '${storage.properties.primaryEndpoints.blob}${deploymentContainer.name}'
           authentication: {
             type: 'SystemAssignedIdentity'
           }
@@ -230,14 +227,14 @@ resource staticWebApp 'Microsoft.Web/staticSites@2023-12-01' = {
   properties: {}
 }
 
-resource budget 'Microsoft.Consumption/budgets@2023-11-01' = {
+resource budget 'Microsoft.Consumption/budgets@2023-11-01' = if (crearPresupuesto) {
   name: budgetName
   properties: {
     category: 'Cost'
     amount: 5
     timeGrain: 'Monthly'
     timePeriod: {
-      startDate: '2026-01-01'
+      startDate: budgetStartDate
     }
     notifications: {
       actual80: {

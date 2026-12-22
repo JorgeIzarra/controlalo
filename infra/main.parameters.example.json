@@ -38,11 +38,11 @@
     "budgetContactEmail": {
       "value": "persona@example.com"
     },
+    "crearPresupuesto": {
+      "value": false
+    },
     "sqlConnection": {
       "value": "Server=tcp:sql-controlalo-ejemplo.database.windows.net,1433;Database=controlalo;Authentication=Active Directory Default;Encrypt=True;"
-    },
-    "ingestKey": {
-      "value": "valor-de-ejemplo-no-usar"
     },
     "googleClientIds": {
       "value": "000000000000-ejemplo.apps.googleusercontent.com"
@@ -52,9 +52,6 @@
     },
     "allowedOrigins": {
       "value": "https://ejemplo.azurestaticapps.net,http://localhost:8081"
-    },
-    "mcpKey": {
-      "value": "valor-de-ejemplo-no-usar"
     }
   }
 }
