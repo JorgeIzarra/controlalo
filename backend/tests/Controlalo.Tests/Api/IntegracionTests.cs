@@ -1,0 +1,283 @@
+using System.Net;
+using System.Text.Json;
+using Controlalo.Api.Datos;
+using Controlalo.Api.Funciones;
+using Controlalo.Api.Ingesta;
+using Controlalo.Core;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Controlalo.Tests.Api;
+
+/// <summary>SQL Server y Azurite reales. Todos los datos son inventados.</summary>
+[Trait("Category", "Integration")]
+public class IntegracionTests
+{
+    private static readonly HttpMethod Get = HttpMethod.Get, Post = HttpMethod.Post, Put = HttpMethod.Put,
+        Patch = HttpMethod.Patch, Delete = HttpMethod.Delete;
+
+    private static Dictionary<string, object?> Compra(
+        string id, string comercio = "TIENDA EJEMPLO", decimal monto = 8.40m, string moneda = "USD",
+        string estado = "Aprobada", string recibido = "2026-03-10T19:20:12Z") => new()
+    {
+        ["messageId"] = id, ["receivedAt"] = recibido, ["merchant"] = comercio, ["amount"] = monto,
+        ["currency"] = moneda, ["cardLast4"] = "0000", ["purchaseType"] = "Internet", ["status"] = estado,
+        ["bankTimeText"] = "2026/03/10-13:20:05",
+    };
+
+    private static async Task<JsonElement> Ingerir(ApiDePrueba api, params object[] lote)
+    {
+        var r = await api.Pedir(Post, "/api/ingest/bac", lote, clave: ApiDePrueba.Clave);
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        return JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement;
+    }
+
+    private static async Task<List<JsonElement>> Movimientos(ApiDePrueba api, string consulta = "") =>
+        [.. (await api.Usuario(Get, "/api/movimientos" + consulta)).GetProperty("elementos").EnumerateArray()];
+
+    private static int Id(JsonElement e) => e.GetProperty("id").GetInt32();
+
+    private static string? Texto(JsonElement e, string nombre) => e.GetProperty(nombre).GetString();
+
+    private static async Task<int> EnBufer(ApiDePrueba api) =>
+        (await api.Servicios.GetRequiredService<Bufer>().LeerAsync(default)).Count;
+
+    [Fact]
+    public async Task La_ingesta_no_abre_ninguna_conexion_a_SQL()
+    {
+        using var trampa = new SqlTrampa();
+        await using var api = ApiDePrueba.ConContenedores(trampa.Cadena);
+
+        await Ingerir(api, Compra("m1"), Compra("m2", monto: -1));
+        var noLeidos = await api.Pedir(Post, "/api/ingest/no-leidos",
+            new[] { new { id = "m3", fecha = "2026-03-16T15:00:00Z", asunto = "Aviso de ejemplo" } }, clave: ApiDePrueba.Clave);
+        await api.Pedir(Get, "/api/health");
+        await api.Pedir(Get, "/api/me", token: ApiDePrueba.Token());
+
+        Assert.Equal(HttpStatusCode.OK, noLeidos.StatusCode);
+        Assert.Equal(3, await EnBufer(api));
+        Assert.Equal(0, trampa.Conexiones);
+
+        // Control: la trampa sí ve las conexiones de una ruta de usuario.
+        using var limite = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        try { await api.Pedir(Get, "/api/resumen", token: ApiDePrueba.Token(), ct: limite.Token); }
+        catch (OperationCanceledException) { }
+        Assert.True(trampa.Conexiones > 0);
+    }
+
+    [Fact]
+    public async Task El_temporizador_con_el_bufer_vacio_no_despierta_la_base()
+    {
+        using var trampa = new SqlTrampa();
+        await using var api = ApiDePrueba.ConContenedores(trampa.Cadena);
+        await api.Servicios.GetRequiredService<Traslado>().DiarioAsync(default);
+        Assert.Equal(0, trampa.Conexiones);
+    }
+
+    [Fact]
+    public async Task El_temporizador_traslada_y_vacia_el_bufer()
+    {
+        await using var api = ApiDePrueba.ConContenedores();
+        await Ingerir(api, Compra("m1"));
+
+        await api.Servicios.GetRequiredService<Traslado>().DiarioAsync(default);
+
+        Assert.Equal(0, await EnBufer(api));
+        var m = await api.Base(db => db.Movimientos.SingleAsync());
+        Assert.Equal((8.40m, TimeSpan.Zero, "2026-03-10 19:20:12"),
+            (m.Monto, m.FechaUtc.Offset, m.FechaUtc.ToString("yyyy-MM-dd HH:mm:ss")));
+    }
+
+    [Fact]
+    public async Task Un_lote_con_invalidos_guarda_los_validos_y_no_pierde_los_demas()
+    {
+        await using var api = ApiDePrueba.ConContenedores();
+        var sinEstado = Compra("sin-estado");
+        sinEstado.Remove("status");
+
+        var r = await Ingerir(api,
+            Compra("ok", "UBER * PENDING", 4.10m),
+            sinEstado,
+            Compra("tres-decimales", monto: 1.005m),
+            Compra("fecha-mala", recibido: "ayer"),
+            "no es un objeto");
+
+        Assert.Equal(1, r.GetProperty("recibidos").GetInt32());
+        Assert.Equal(["sin-estado", "tres-decimales", "fecha-mala", null],
+            r.GetProperty("rechazados").EnumerateArray().Select(x => Texto(x, "messageId")));
+
+        var m = Assert.Single(await Movimientos(api));
+        Assert.Equal(("Gasto", 3, true), (Texto(m, "tipo"), m.GetProperty("categoriaId").GetInt32(), m.GetProperty("porRevisar").GetBoolean()));
+        var avisos = (await api.Usuario(Get, "/api/avisos")).EnumerateArray().ToList();
+        Assert.Equal(4, avisos.Count);
+        Assert.All(avisos, a => Assert.Equal("Rechazado", Texto(a, "motivo")));
+        Assert.DoesNotContain(avisos, a => Texto(a, "asunto")!.Contains("TIENDA"));
+    }
+
+    [Fact]
+    public async Task Los_duplicados_se_descartan_al_trasladar_tambien_con_peticiones_a_la_vez()
+    {
+        await using var api = ApiDePrueba.ConContenedores();
+        await api.Usuario(Get, "/api/categorias"); // deja la base migrada
+        var lote = Enumerable.Range(1, 20).Select(i => (object)Compra("m" + i)).ToArray();
+        await Ingerir(api, lote);
+        await Ingerir(api, lote);
+
+        // Dos instancias: cada una con su propio turno sobre el mismo búfer.
+        var otra = ActivatorUtilities.CreateInstance<Traslado>(api.Servicios);
+        await Task.WhenAll(
+            api.Usuario(Get, "/api/resumen"), api.Usuario(Get, "/api/movimientos"), otra.AntesDeUsarLaBaseAsync(default));
+        await Ingerir(api, lote); // reenvío después del traslado
+
+        Assert.Equal(20, (await api.Usuario(Get, "/api/movimientos")).GetProperty("total").GetInt32());
+        Assert.Equal(0, await EnBufer(api));
+    }
+
+    [Fact]
+    public async Task Datos_iniciales_y_resumen_del_mes_en_hora_de_Panama()
+    {
+        await using var api = ApiDePrueba.ConContenedores();
+        await Ingerir(api,
+            Compra("marzo", monto: 80m, recibido: "2026-04-01T04:59:59Z"), // 31 de marzo en Panamá
+            Compra("abril", recibido: "2026-04-01T05:00:00Z"),
+            Compra("saldo", "CC BANCO GENERAL 4%", 500m),
+            Compra("euro", monto: 15m, moneda: "EUR"));
+        await api.Usuario(Put, "/api/presupuestos", new { categoriaId = (int?)null, montoMensual = 100m, vigenteDesde = "2026-01" });
+        await api.Usuario(Put, "/api/presupuestos", new { categoriaId = 10, montoMensual = 80m, vigenteDesde = "2026-03" });
+
+        var categorias = await api.Usuario(Get, "/api/categorias");
+        Assert.Equal(Enumerable.Range(1, 10), categorias.EnumerateArray().Select(Id));
+        Assert.Equal(DatosIniciales.Reglas.Count, (await api.Usuario(Get, "/api/reglas")).GetArrayLength());
+
+        var r = await api.Usuario(Get, "/api/resumen?mes=2026-03");
+        Assert.Equal((80m, 20m, 80m, 1), (r.GetProperty("gastado").GetDecimal(), r.GetProperty("restante").GetDecimal(),
+            r.GetProperty("porcentajeUsado").GetDecimal(), r.GetProperty("porRevisar").GetInt32()));
+        Assert.Equal("""[{"nivel":80,"categoriaId":null},{"nivel":100,"categoriaId":10}]""", r.GetProperty("alertas").GetRawText());
+        Assert.Equal("Sin categoría", Texto(r.GetProperty("categorias")[0], "nombre"));
+
+        var futuro = await api.Usuario(Get, "/api/resumen?mes=2099-01");
+        Assert.Equal(0, futuro.GetProperty("promedioDiario").GetDecimal());
+        Assert.Equal(JsonValueKind.Null, futuro.GetProperty("proyeccion").ValueKind);
+        await api.Usuario(Get, "/api/resumen?mes=marzo", espera: HttpStatusCode.BadRequest);
+        Assert.Equal(3, (await Movimientos(api, "?mes=2026-03")).Count);
+        Assert.Single(await Movimientos(api, "?mes=2026-03&tipo=Gasto&categoriaId=10&q=tienda"));
+    }
+
+    [Fact]
+    public async Task Solo_se_borran_y_reescriben_los_manuales()
+    {
+        await using var api = ApiDePrueba.ConContenedores();
+        await Ingerir(api, Compra("m1"));
+        var automatico = Id(Assert.Single(await Movimientos(api)));
+        var nuevo = new { fechaUtc = "2026-03-05T12:00:00-05:00", monto = 12m, comercio = "Frutas en la esquina", nota = "nota" };
+        var manual = await api.Usuario(Post, "/api/movimientos", nuevo, HttpStatusCode.Created);
+        await api.Usuario(Post, "/api/movimientos", nuevo, HttpStatusCode.Created); // dos manuales no chocan
+        Assert.Equal(("manual", 10, "2026-03-05T17:00:00+00:00"),
+            (Texto(manual, "fuente"), manual.GetProperty("categoriaId").GetInt32(), Texto(manual, "fechaUtc")));
+
+        var editado = await api.Usuario(Patch, $"/api/movimientos/{Id(manual)}", new { monto = 13.5m, comercio = "MCDONALDS" });
+        Assert.Equal((13.5m, 1, "nota"),
+            (editado.GetProperty("monto").GetDecimal(), editado.GetProperty("categoriaId").GetInt32(), Texto(editado, "nota")));
+        Assert.Null(Texto(await api.Usuario(Patch, $"/api/movimientos/{Id(manual)}", """{"nota":null}"""), "nota"));
+
+        await api.Usuario(Patch, $"/api/movimientos/{automatico}", new { monto = 1m }, HttpStatusCode.Conflict);
+        await api.Usuario(Delete, $"/api/movimientos/{automatico}", espera: HttpStatusCode.Conflict);
+        await api.Usuario(Delete, $"/api/movimientos/{Id(manual)}", espera: HttpStatusCode.NoContent);
+        await api.Usuario(Delete, $"/api/movimientos/{Id(manual)}", espera: HttpStatusCode.NotFound);
+        await api.Usuario(Post, "/api/movimientos", new { fechaUtc = "2026-03-05T12:00:00Z", monto = 0m, comercio = "x" }, HttpStatusCode.BadRequest);
+        Assert.Equal(2, (await Movimientos(api)).Count);
+    }
+
+    [Fact]
+    public async Task La_edicion_en_lote_es_todo_o_nada()
+    {
+        await using var api = ApiDePrueba.ConContenedores();
+        await Ingerir(api, Compra("m1"), Compra("m2", "UBER * PENDING"), Compra("m3", moneda: "EUR"));
+        var movimientos = await Movimientos(api);
+        var dolares = movimientos.Where(m => Texto(m, "moneda") == "USD").Select(Id).ToArray();
+
+        await api.Usuario(Patch, "/api/movimientos", new { ids = dolares.Append(9999), categoriaId = 2 }, HttpStatusCode.NotFound);
+        await api.Usuario(Patch, "/api/movimientos", new { ids = movimientos.Select(Id), tipo = "Gasto" }, HttpStatusCode.Conflict);
+        Assert.DoesNotContain(await Movimientos(api), m => m.GetProperty("clasificacionManual").GetBoolean());
+
+        await api.Usuario(Patch, "/api/movimientos", new { ids = dolares, tipo = "Excluido" }, HttpStatusCode.NoContent);
+        var excluidos = await Movimientos(api, "?tipo=Excluido");
+        Assert.Equal(3, excluidos.Count);
+        Assert.All(excluidos.Where(m => Texto(m, "moneda") == "USD"), m => Assert.Equal(
+            ("Excluido a mano", true, false),
+            (Texto(m, "motivoExclusion"), m.GetProperty("clasificacionManual").GetBoolean(), m.GetProperty("porRevisar").GetBoolean())));
+
+        await api.Usuario(Patch, "/api/movimientos", new { ids = dolares, categoriaId = 2, tipo = "Gasto" }, HttpStatusCode.NoContent);
+        Assert.All(await Movimientos(api, "?tipo=Gasto"), m =>
+            Assert.Equal((2, null), (m.GetProperty("categoriaId").GetInt32(), Texto(m, "motivoExclusion"))));
+    }
+
+    [Fact]
+    public async Task Las_reglas_respetan_lo_cambiado_a_mano_y_no_se_repiten()
+    {
+        await using var api = ApiDePrueba.ConContenedores();
+        await Ingerir(api, Compra("m1", "Panadería  Ejemplo"), Compra("m2", "PANADERIA EJEMPLO"), Compra("m3", "PANADERIA EJEMPLO"));
+        var ids = (await Movimientos(api)).Select(Id).Order().ToArray();
+
+        // "Aplicar a este comercio" crea la regla Exacto y luego la actualiza.
+        await api.Usuario(Patch, $"/api/movimientos/{ids[0]}", new { categoriaId = 2, aplicarAlComercio = true });
+        await api.Usuario(Patch, $"/api/movimientos/{ids[0]}", new { categoriaId = 5, aplicarAlComercio = true });
+        var exacta = Assert.Single((await api.Usuario(Get, "/api/reglas")).EnumerateArray(), r => Texto(r, "tipoCoincidencia") == "Exacto");
+        Assert.Equal(("PANADERIA EJEMPLO", 5), (Texto(exacta, "patron"), exacta.GetProperty("categoriaId").GetInt32()));
+        await api.Usuario(Delete, $"/api/reglas/{Id(exacta)}", espera: HttpStatusCode.NoContent);
+
+        var regla = new { patron = "panadería", tipoCoincidencia = "Contiene", accion = "Categoria", categoriaId = 1, aplicarAExistentes = true };
+        await api.Usuario(Post, "/api/reglas", regla, HttpStatusCode.Created);
+        await api.Usuario(Post, "/api/reglas", regla, HttpStatusCode.Conflict);
+
+        var categorias = (await Movimientos(api)).ToDictionary(Id, m => m.GetProperty("categoriaId").GetInt32());
+        Assert.Equal((5, 1, 1), (categorias[ids[0]], categorias[ids[1]], categorias[ids[2]]));
+    }
+
+    [Fact]
+    public async Task Presupuestos_categorias_y_avisos()
+    {
+        await using var api = ApiDePrueba.ConContenedores();
+        var global = new { categoriaId = (int?)null, montoMensual = 100m, vigenteDesde = "2026-01" };
+        await api.Usuario(Put, "/api/presupuestos", global, HttpStatusCode.NoContent);
+        await api.Usuario(Put, "/api/presupuestos", global with { montoMensual = 200m }, HttpStatusCode.NoContent);
+        var vigente = Assert.Single((await api.Usuario(Get, "/api/presupuestos?mes=2026-03")).EnumerateArray());
+        Assert.Equal((200m, "2026-01"), (vigente.GetProperty("montoMensual").GetDecimal(), Texto(vigente, "vigenteDesde")));
+        // El índice único cubre también el global (CategoriaId null).
+        await Assert.ThrowsAsync<DbUpdateException>(() => api.Base(db =>
+        {
+            db.Presupuestos.Add(new FilaPresupuesto { VigenteDesde = new DateOnly(2026, 1, 1) });
+            return db.SaveChangesAsync();
+        }));
+
+        var nueva = await api.Usuario(Post, "/api/categorias", new { nombre = "Mascotas", icono = "paw", orden = 11 }, HttpStatusCode.Created);
+        await api.Usuario(Put, "/api/categorias", new { id = Id(nueva), nombre = "Animales", icono = "paw", orden = 2, activa = true });
+        await api.Usuario(Delete, $"/api/categorias/{Id(nueva)}", espera: HttpStatusCode.NoContent);
+        await api.Usuario(Delete, "/api/categorias/10", espera: HttpStatusCode.Conflict);
+        var guardada = (await api.Usuario(Get, "/api/categorias")).EnumerateArray().Single(c => Id(c) == Id(nueva));
+        Assert.Equal(("Animales", false), (Texto(guardada, "nombre"), guardada.GetProperty("activa").GetBoolean()));
+
+        var aviso = new[] { new { id = "a1", fecha = "2026-03-16T15:00:00Z", asunto = "Aviso de ejemplo" } };
+        await api.Pedir(Post, "/api/ingest/no-leidos", aviso, clave: ApiDePrueba.Clave);
+        await api.Pedir(Post, "/api/ingest/no-leidos", aviso, clave: ApiDePrueba.Clave);
+        var guardado = Assert.Single((await api.Usuario(Get, "/api/avisos")).EnumerateArray());
+        Assert.Equal("FormatoDesconocido", Texto(guardado, "motivo"));
+        await api.Usuario(Post, $"/api/avisos/{Id(guardado)}/resolver", espera: HttpStatusCode.NoContent);
+        Assert.Equal(0, (await api.Usuario(Get, "/api/resumen")).GetProperty("avisosNoLeidos").GetInt32());
+    }
+
+    [Fact]
+    public async Task Exporta_todo_en_CSV_y_JSON()
+    {
+        await using var api = ApiDePrueba.ConContenedores();
+        await Ingerir(api, Compra("m1", "=FORMULA, \"EJEMPLO\""));
+
+        var csv = await (await api.Pedir(Get, "/api/exportar?formato=csv", token: ApiDePrueba.Token())).Content.ReadAsStringAsync();
+        Assert.Contains("\"'=FORMULA, \"\"EJEMPLO\"\"\",8.40,USD,Gasto", csv);
+
+        var json = await api.Usuario(Get, "/api/exportar?formato=json");
+        Assert.Equal(1, json.GetProperty("movimientos").GetArrayLength());
+        Assert.Equal(10, json.GetProperty("categorias").GetArrayLength());
+        await api.Usuario(Get, "/api/exportar?formato=xml", espera: HttpStatusCode.BadRequest);
+    }
+}

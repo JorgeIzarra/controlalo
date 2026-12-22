@@ -38,6 +38,11 @@ jobs:
           rm gitleaks.tar.gz
       - name: check.sh (pruebas, build y filtraciones; con CI=true se omite la lista privada)
         run: scripts/check.sh
+      # Como paso y no como service: hay que pasarle argumentos al contenedor.
+      - name: Azurite (Table Storage)
+        run: >-
+          docker run -d -p 10000-10002:10000-10002 mcr.microsoft.com/azure-storage/azurite
+          azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 --tableHost 0.0.0.0 --skipApiVersionCheck
       - name: Pruebas de integración
         env:
           SQL_CONNECTION: Server=localhost,1433;User Id=sa;Password=Solo_para_CI_1;TrustServerCertificate=True

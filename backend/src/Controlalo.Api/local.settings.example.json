@@ -1,0 +1,12 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "SQL_CONNECTION": "Server=localhost,1433;Database=controlalo;User Id=sa;Password=<contraseña-del-contenedor>;TrustServerCertificate=True",
+    "INGEST_KEY": "<clave-aleatoria-larga>",
+    "GOOGLE_CLIENT_IDS": "<id-cliente-web>,<id-cliente-android>",
+    "ALLOWED_GOOGLE_SUBS": "<sub-permitido>",
+    "ALLOWED_ORIGINS": "http://localhost:8081"
+  }
+}
