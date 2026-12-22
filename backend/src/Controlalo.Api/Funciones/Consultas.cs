@@ -74,7 +74,7 @@ public class FuncionesConsultas(ControlaloDb db)
             r.Gastado,
             r.Restante,
             r.PorcentajeUsado,
-            promedioDiario = r.PromedioDiario ?? 0,
+            r.PromedioDiario,
             r.Proyeccion,
             categorias = r.Categorias.Select(c => new
             {

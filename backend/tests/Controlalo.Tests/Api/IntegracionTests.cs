@@ -276,7 +276,7 @@ public class IntegracionTests
         Assert.Equal("Sin categoría", Texto(r.GetProperty("categorias")[0], "nombre"));
 
         var futuro = await api.Usuario(Get, "/api/resumen?mes=2099-01");
-        Assert.Equal(0, futuro.GetProperty("promedioDiario").GetDecimal());
+        Assert.Equal(JsonValueKind.Null, futuro.GetProperty("promedioDiario").ValueKind);
         Assert.Equal(JsonValueKind.Null, futuro.GetProperty("proyeccion").ValueKind);
         await api.Usuario(Get, "/api/resumen?mes=marzo", espera: HttpStatusCode.BadRequest);
         Assert.Equal(3, (await Movimientos(api, "?mes=2026-03")).Count);
