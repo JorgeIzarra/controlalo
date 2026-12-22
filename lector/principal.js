@@ -1,19 +1,21 @@
-// Lista de permitidos: solo frases enteras de la plantilla del Apéndice A, nunca palabras sueltas.
-const FRASES_PLANTILLA = [
-  "Logo BAC Credomatic", "Estimado/a",
-  "Se acaba de realizar una compra con tu tarjeta", "MASTERCARD", "terminada en",
-  "Detalles del movimiento", "Comercio", "Monto", "Fecha y hora", "Tipo de compra", "Estado",
+// Lista de permitidos del Apéndice A. Las etiquetas y valores cortos solo valen si ocupan su línea entera:
+// sueltos en medio de una línea pueden ser parte de un nombre, un correo o un comercio.
+const LINEAS_PLANTILLA = [
+  "Logo BAC Credomatic", "Detalles del movimiento:?", "Comercio", "Monto", "Fecha y hora", "Tipo de compra", "Estado",
   "Tarjeta Presente", "Internet", "Aprobada", "Rechazada",
+  "(?:USD|CRC|EUR|PAB)[^\\S\\n]*(?:\\d{1,3}(?:,\\d{3})+|\\d{1,7})(?:\\.\\d{1,2})?",
+];
+const FRASES_PLANTILLA = [
+  "Estimado\\/a",
+  "Se acaba de realizar una compra con tu tarjeta MASTERCARD terminada en",
   "Para más información sobre como validar los movimientos de sus cuentas y tarjetas, le recomendamos visitar nuestro Centro de Ayuda",
   "TODOS LOS DERECHOS RESERVADOS", "BAC INTERNATIONAL BANK",
-].map((frase) => frase.replace(/\//g, "\\/").replace(/ /g, "\\s+"));
-const SIN_PEGAR_ANTES = "(?<![\\p{L}\\p{M}\\p{N}])";
-const SIN_PEGAR_DESPUES = "(?![\\p{L}\\p{M}\\p{N}])";
+  "\\d{4}\\/\\d{2}\\/\\d{2}-\\d{2}:\\d{2}:\\d{2}",
+].map((frase) => frase.replace(/ /g, "\\s+"));
 const PERMITIDO_O_DATO = new RegExp(
   "(" + [
-    `${SIN_PEGAR_ANTES}(?:${FRASES_PLANTILLA.join("|")}|\\d{4}\\/\\d{2}\\/\\d{2}-\\d{2}:\\d{2}:\\d{2})${SIN_PEGAR_DESPUES}`,
-    // El monto solo si ocupa su línea entera.
-    "^[^\\S\\n]*(?:USD|CRC|EUR|PAB)[^\\S\\n]*(?:\\d{1,3}(?:,\\d{3})+|\\d{1,7})(?:\\.\\d{1,2})?[^\\S\\n]*$",
+    `^[^\\S\\n]*(?:${LINEAS_PLANTILLA.join("|")})[^\\S\\n]*$`,
+    `(?<![\\p{L}\\p{M}\\p{N}])(?:${FRASES_PLANTILLA.join("|")})(?![\\p{L}\\p{M}\\p{N}])`,
   ].join("|") + ")|([\\p{L}\\p{M}])|\\p{N}",
   "gmu",
 );

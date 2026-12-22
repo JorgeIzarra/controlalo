@@ -407,3 +407,24 @@ test("capturarEjemplo termina rápido con muchos guiones bajos", () => {
   capturar(`${"_".repeat(40)}x`).correr();
   assert.ok(Date.now() - inicio < 1000);
 });
+
+// Salida exacta: cada caso falla si se afloja una de las reglas de la lista de permitidos.
+const tapados = [
+  ["etiqueta junto al nombre", "Estimado/a: Zutana Monto", "Estimado/a: XXXXXX XXXXX"],
+  ["etiqueta dentro de un correo", "Monto@ejemplo.test", "XXXXX@XXXXXXX.XXXX"],
+  ["comercio con una palabra de la plantilla", "Internet Cafe Zutana", "XXXXXXXX XXXX XXXXXX"],
+  ["marca de tarjeta suelta", "Zutana MASTERCARD", "XXXXXX XXXXXXXXXX"],
+  ["distingue mayúsculas", "ZUTANA MONTO\nMONTO\nbac international bank", "XXXXXX XXXXX\nXXXXX\nXXX XXXXXXXXXXXXX XXXX"],
+  ["monto solo en su línea entera", "Ref USD 9876\nUSD 9876 ref", "XXX XXX 9999\nXXX 9999 XXX"],
+  [
+    "límites de palabra",
+    "Estimado/aZUTANA\nXBAC INTERNATIONAL BANK\n12026/03/10-13:20:05",
+    "XXXXXXXX/XXXXXXX\nXXXX XXXXXXXXXXXXX XXXX\n99999/99/99-99:99:99",
+  ],
+];
+
+for (const [caso, texto, esperado] of tapados) {
+  test(`capturarEjemplo tapa: ${caso}`, () => {
+    assert.equal(capturar(texto).correr(), esperado);
+  });
+}
