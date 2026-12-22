@@ -5,7 +5,7 @@ const respuesta = (status: number, cuerpo: string) =>
 
 function preparar(...respuestas: Response[]) {
   const pedir = jest.fn(async (_url: string, _init: RequestInit) => respuestas.shift()!);
-  const obtenerToken = jest.fn(async (forzar?: boolean) => (forzar ? 'nuevo' : 'viejo'));
+  const obtenerToken = jest.fn(async (rechazado?: string) => (rechazado ? 'nuevo' : 'viejo'));
   const sesionVencida = jest.fn();
   const api = crearApi({
     baseUrl: 'https://api.ejemplo.test',
@@ -47,9 +47,10 @@ test('un error que no es problem+json conserva el código', async () => {
 });
 
 test('ante un 401 renueva y repite una sola vez', async () => {
-  const { api, pedir, sesionVencida } = preparar(respuesta(401, ''), respuesta(200, '[]'));
+  const { api, pedir, obtenerToken, sesionVencida } = preparar(respuesta(401, ''), respuesta(200, '[]'));
   await expect(api.categorias()).resolves.toEqual([]);
   expect(cabeceras(pedir.mock.calls[1][1]).Authorization).toBe('Bearer nuevo');
+  expect(obtenerToken).toHaveBeenLastCalledWith('viejo');
   expect(sesionVencida).not.toHaveBeenCalled();
 });
 
@@ -89,4 +90,9 @@ test('sin sesión no sale a la red', async () => {
   const api = crearApi({ baseUrl: '', obtenerToken: async () => null, sesionVencida: () => {}, fetch: pedir });
   await expect(api.categorias()).rejects.toMatchObject({ estado: 401 });
   expect(pedir).not.toHaveBeenCalled();
+});
+
+test('un 200 que no es JSON es un ErrorApi en español', async () => {
+  const { api } = preparar(respuesta(200, '<html>portal</html>'));
+  await expect(api.categorias()).rejects.toMatchObject({ name: 'ErrorApi', estado: 200 });
 });

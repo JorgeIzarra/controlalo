@@ -11,20 +11,23 @@ const categorias: T.Categoria[] = [
   { id: 2, nombre: 'Supermercado', icono: 'cart', orden: 2, activa: true },
   { id: 3, nombre: 'Transporte', icono: 'car', orden: 3, activa: true },
   { id: 4, nombre: 'Otros', icono: 'dots-horizontal', orden: 4, activa: true },
+  { id: 10, nombre: 'Sin categoría', icono: 'help-circle', orden: 10, activa: true },
 ];
 
-const base: Omit<T.Movimiento, 'id' | 'fechaUtc' | 'comercio' | 'monto' | 'categoriaId'> = {
-  fuente: 'bac',
+const SIN_CATEGORIA = 10;
+
+const base = {
+  fuente: 'bac' as T.Movimiento['fuente'],
   moneda: 'USD',
-  ultimos4: '0000',
-  tipoCompra: 'Internet',
-  estadoBanco: 'Aprobada',
+  ultimos4: '0000' as string | null,
+  tipoCompra: 'Internet' as string | null,
+  estadoBanco: 'Aprobada' as string | null,
   textoFechaBanco: null,
-  tipo: 'Gasto',
-  motivoExclusion: null,
+  tipo: 'Gasto' as const,
+  motivoExclusion: null as string | null,
   clasificacionManual: false,
   porRevisar: false,
-  nota: null,
+  nota: null as string | null,
 };
 
 let movimientos: T.Movimiento[] = [
@@ -70,6 +73,15 @@ function buscar<E extends { id: number }>(lista: E[], id: number): E {
   return e;
 }
 
+function editar(id: number, cambio: T.CambioMovimiento) {
+  const m = Object.assign(buscar(movimientos, id), cambio);
+  if (m.tipo === 'Gasto') {
+    m.categoriaId ??= SIN_CATEGORIA;
+    m.motivoExclusion = null;
+  }
+  return m;
+}
+
 const quitar = <E extends { id: number }>(lista: E[], id: number) => lista.splice(lista.indexOf(buscar(lista, id)), 1);
 
 export const apiSimulada: Api = {
@@ -93,8 +105,8 @@ export const apiSimulada: Api = {
   crearMovimiento: async (nuevo) => {
     const m: T.Movimiento = {
       ...base,
-      categoriaId: null,
       ...nuevo,
+      categoriaId: nuevo.categoriaId ?? SIN_CATEGORIA,
       id: siguienteId(movimientos),
       fuente: 'manual',
       ultimos4: null,
@@ -104,8 +116,8 @@ export const apiSimulada: Api = {
     movimientos = [...movimientos, m];
     return m;
   },
-  editarMovimiento: async (id, { aplicarAlComercio, ...cambio }) => Object.assign(buscar(movimientos, id), cambio),
-  editarMovimientos: async ({ ids, ...cambio }) => ids.forEach((id) => Object.assign(buscar(movimientos, id), cambio)),
+  editarMovimiento: async (id, { aplicarAlComercio, ...cambio }) => editar(id, cambio),
+  editarMovimientos: async ({ ids, ...cambio }) => ids.forEach((id) => editar(id, cambio)),
   borrarMovimiento: async (id) => {
     if (buscar(movimientos, id).fuente !== 'manual') throw new ErrorApi(409, 'Solo se borran los movimientos manuales.');
     quitar(movimientos, id);

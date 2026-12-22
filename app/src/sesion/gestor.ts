@@ -45,13 +45,21 @@ export function crearGestor(almacen: Almacen, renovarConGoogle: () => Promise<st
   async function guardar(token: string) {
     generacion++;
     publicar(token);
-    await almacen.guardar(token);
+    try {
+      await almacen.guardar(token);
+    } catch {
+      // Sin almacenamiento la sesión sigue en memoria hasta cerrar la app.
+    }
   }
 
   async function expirar() {
     generacion++;
     publicar(null);
-    await almacen.borrar();
+    try {
+      await almacen.borrar();
+    } catch {
+      // La sesión en memoria ya está cerrada.
+    }
   }
 
   function renovar() {
@@ -71,7 +79,38 @@ export function crearGestor(almacen: Almacen, renovarConGoogle: () => Promise<st
     }));
   }
 
+  /**
+   * Sin sesión no intenta renovar: volvería a entrar después de "cerrar sesión".
+   * `rechazado` es el token que la API no aceptó: si ya hay otro, se usa ese.
+   */
+  async function obtenerToken(rechazado?: string) {
+    await cargar();
+    const { token } = estado;
+    if (!token) return null;
+    return token !== rechazado && vigente(token, MARGEN_MS) ? token : renovar();
+  }
+
+  /** Renueva antes de que venza aunque no haya peticiones; si falla, vuelve a mirar al vencer. */
+  function vigilar(token: string) {
+    const { vence } = leerToken(token);
+    let cancelado = false;
+    let reloj = setTimeout(
+      async () => {
+        if ((await obtenerToken()) === token && !cancelado) {
+          reloj = setTimeout(() => void obtenerToken(), Math.max(vence - Date.now(), 0) + 1000);
+        }
+      },
+      Math.max(vence - Date.now() - MARGEN_MS + 1000, 0),
+    );
+    return () => {
+      cancelado = true;
+      clearTimeout(reloj);
+    };
+  }
+
   return {
+    obtenerToken,
+    vigilar,
     estado: () => estado,
     suscribir(f: () => void) {
       oyentes.add(f);
@@ -82,12 +121,5 @@ export function crearGestor(almacen: Almacen, renovarConGoogle: () => Promise<st
     cargar,
     guardar,
     expirar,
-    /** Sin sesión no intenta renovar: volvería a entrar después de "cerrar sesión". */
-    async obtenerToken(forzar = false) {
-      await cargar();
-      const { token } = estado;
-      if (!token) return null;
-      return !forzar && vigente(token, MARGEN_MS) ? token : renovar();
-    },
   };
 }

@@ -5,7 +5,7 @@ import { Surface, Text } from 'react-native-paper';
 
 import { sesion } from '.';
 import { config } from '../config';
-import { leerToken, MARGEN_MS } from './gestor';
+import { leerToken } from './gestor';
 import { BotonGoogle } from './google';
 
 export const useSesion = () => useSyncExternalStore(sesion.suscribir, sesion.estado, sesion.estado);
@@ -26,13 +26,12 @@ export function PuertaSesion() {
 
   useEffect(() => {
     if (!token) return;
-    const { correo, vence } = leerToken(token);
+    const { correo } = leerToken(token);
     // Otra cuenta no debe ver datos de la anterior.
     if (cuenta.current && cuenta.current !== correo) void consultas.resetQueries();
     cuenta.current = correo;
-    // Renueva antes de que venza aunque no haya peticiones. No toca la API.
-    const reloj = setTimeout(() => void sesion.obtenerToken(), Math.max(vence - Date.now() - MARGEN_MS + 1000, 0));
-    return () => clearTimeout(reloj);
+    // No toca la API.
+    return sesion.vigilar(token);
   }, [token, consultas]);
 
   const alEntrar = useCallback(

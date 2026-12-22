@@ -36,7 +36,7 @@ export interface Resumen {
   avisosNoLeidos: number;
 }
 
-export interface Movimiento {
+interface DatosMovimiento {
   id: number;
   fuente: 'bac' | 'manual';
   fechaUtc: string;
@@ -47,13 +47,15 @@ export interface Movimiento {
   tipoCompra: string | null;
   estadoBanco: string | null;
   textoFechaBanco: string | null;
-  tipo: TipoMovimiento;
   motivoExclusion: string | null;
-  categoriaId: number | null;
   clasificacionManual: boolean;
   porRevisar: boolean;
   nota: string | null;
 }
+
+/** "Sin categoría" es una categoría real (Id 10): solo un Excluido puede no tener categoría. */
+export type Movimiento = DatosMovimiento &
+  ({ tipo: 'Gasto'; categoriaId: number } | { tipo: 'Excluido'; categoriaId: number | null });
 
 export interface FiltroMovimientos {
   mes?: string;

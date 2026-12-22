@@ -102,3 +102,35 @@ test('una renovación en vuelo no revive una sesión cerrada, y sin sesión no s
   expect(google).toHaveBeenCalledTimes(1);
   expect(guardado()).toBeNull();
 });
+
+test('un token rechazado que ya se cambió no abre otra renovación', async () => {
+  const actual = token(3600);
+  const { gestor, google } = preparar(actual, async () => null);
+  await expect(gestor.obtenerToken('token-anterior')).resolves.toBe(actual);
+  expect(google).not.toHaveBeenCalled();
+});
+
+test('un fallo del almacenamiento no rechaza ninguna promesa', async () => {
+  const fallar = async () => {
+    throw new Error('lleno');
+  };
+  const gestor = crearGestor({ leer: fallar, guardar: fallar, borrar: fallar }, async () => null);
+  await expect(gestor.guardar(token(3600))).resolves.toBeUndefined();
+  await expect(gestor.expirar()).resolves.toBeUndefined();
+  expect(gestor.estado().token).toBeNull();
+});
+
+test('si la renovación falla, pide el inicio de sesión al vencer aunque no haya peticiones', async () => {
+  jest.useFakeTimers();
+  const t = token(600);
+  const { gestor, google } = preparar(t, async () => null);
+  await gestor.cargar();
+  const soltar = gestor.vigilar(t);
+  await jest.advanceTimersByTimeAsync(302_000);
+  expect(google).toHaveBeenCalledTimes(1);
+  expect(gestor.estado().token).toBe(t);
+  await jest.advanceTimersByTimeAsync(300_000);
+  expect(gestor.estado().token).toBeNull();
+  soltar();
+  jest.useRealTimers();
+});

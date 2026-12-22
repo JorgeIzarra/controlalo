@@ -18,7 +18,7 @@ export class ErrorApi extends Error {
 
 export interface OpcionesApi {
   baseUrl: string;
-  obtenerToken: (forzar?: boolean) => Promise<string | null>;
+  obtenerToken: (rechazado?: string) => Promise<string | null>;
   sesionVencida: () => void;
   fetch?: typeof fetch;
   /** La base en pausa tarda alrededor de un minuto (PRD 7). */
@@ -54,9 +54,9 @@ export function crearApi({ baseUrl, obtenerToken, sesionVencida, fetch: pedir, e
     // Sin sesión no se sale a la red: un 401 tardío forzaría una renovación justo después de entrar.
     if (!publica && !token) throw new ErrorApi(401, 'Inicia sesión para continuar.');
     let r = await enviar(metodo, ruta, token, cuerpo);
-    if (r.estado === 401 && !publica) {
+    if (r.estado === 401 && token) {
       // Un 401 no llegó a ejecutar nada: se puede repetir una vez, también si es un POST.
-      const nuevo = await obtenerToken(true);
+      const nuevo = await obtenerToken(token);
       if (nuevo && nuevo !== token) r = await enviar(metodo, ruta, nuevo, cuerpo);
       if (r.estado === 401) sesionVencida();
     }
@@ -66,7 +66,12 @@ export function crearApi({ baseUrl, obtenerToken, sesionVencida, fetch: pedir, e
 
   async function json<R>(metodo: string, ruta: string, cuerpo?: unknown, publica?: boolean): Promise<R> {
     const texto = await llamar(metodo, ruta, cuerpo, publica);
-    return (texto ? JSON.parse(texto) : undefined) as R;
+    if (!texto) return undefined as R;
+    try {
+      return JSON.parse(texto) as R;
+    } catch {
+      throw new ErrorApi(200, 'El servidor respondió algo que no se pudo leer.');
+    }
   }
 
   const q = (params: Consulta) => {
