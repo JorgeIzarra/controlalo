@@ -53,10 +53,10 @@ export default function Presupuestos() {
       contentContainerStyle={{ padding: 16, gap: 12, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
       <Titulo texto="Presupuestos" />
       <Text variant="bodyMedium" style={{ color: c.onSurfaceVariant }}>
-        Rigen desde {nombreMes(mes).toLowerCase()} y se mantienen hasta que los cambies.
+        Los cambios rigen desde {nombreMes(mes).toLowerCase()} y se mantienen hasta que vuelvas a cambiarlos.
       </Text>
       <Estado consulta={presupuestos} />
-      {categorias.data === undefined || categorias.error ? <Estado consulta={categorias} /> : null}
+      {categorias.error || (presupuestos.data && !categorias.data) ? <Estado consulta={categorias} /> : null}
       {presupuestos.data && categorias.data ? (
         <>
           <View style={caja}>{fila({ categoriaId: null, nombre: 'Presupuesto del mes', icono: 'wallet', monto: montoDe(null) })}</View>
@@ -64,7 +64,10 @@ export default function Presupuestos() {
             <Text variant="titleMedium" accessibilityRole="header" style={{ padding: 16, paddingBottom: 4, fontWeight: '700' }}>
               Límites por categoría
             </Text>
-            {categorias.data.filter((x) => x.activa).map((x) => fila({ categoriaId: x.id, nombre: x.nombre, icono: x.icono, monto: montoDe(x.id) }))}
+            {/* Una desactivada con límite sigue en Inicio: hay que poder quitárselo. */}
+            {categorias.data
+              .filter((x) => x.activa || montoDe(x.id) !== null)
+              .map((x) => fila({ categoriaId: x.id, nombre: x.activa ? x.nombre : `${x.nombre} (desactivada)`, icono: x.icono, monto: montoDe(x.id) }))}
           </View>
         </>
       ) : null}
@@ -81,7 +84,7 @@ function Editar({ fila, alCerrar }: { fila: Fila; alCerrar: () => void }) {
   const enviar = (montoMensual: number | null) => guardar({ categoriaId: fila.categoriaId, montoMensual, vigenteDesde: mesActual() });
 
   return (
-    <Hoja titulo={fila.nombre} alCerrar={alCerrar}>
+    <Hoja titulo={fila.nombre} ocupado={ocupado} alCerrar={alCerrar}>
       <TextInput mode="outlined" label="Monto mensual (USD)" value={texto} onChangeText={setTexto} keyboardType="decimal-pad" autoFocus />
       <TextoError texto={invalido ?? error} />
       <Button

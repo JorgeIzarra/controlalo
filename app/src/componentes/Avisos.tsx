@@ -15,7 +15,7 @@ export function Avisos({ alCerrar }: { alCerrar: () => void }) {
   const { guardar, ocupado, error } = useGuardar(api.resolverAviso);
   const pendientes = consulta.data?.filter((a) => !a.resuelto);
   return (
-    <Hoja titulo="Avisos sin registrar" alCerrar={alCerrar}>
+    <Hoja titulo="Avisos sin registrar" ocupado={ocupado} alCerrar={alCerrar}>
       <Text variant="bodyMedium">No se pudieron leer. Revisa el correo del banco, agrega el gasto a mano y márcalo como resuelto.</Text>
       <Estado consulta={consulta} />
       {pendientes?.length === 0 ? <Text variant="bodyLarge">No quedan avisos pendientes.</Text> : null}

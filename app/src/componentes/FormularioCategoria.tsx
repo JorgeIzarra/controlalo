@@ -32,7 +32,7 @@ export function FormularioCategoria({ categoria, alCerrar }: { categoria: Catego
   }
 
   return (
-    <Hoja titulo={categoria ? 'Editar categoría' : 'Nueva categoría'} alCerrar={alCerrar}>
+    <Hoja titulo={categoria ? 'Editar categoría' : 'Nueva categoría'} ocupado={ocupado} alCerrar={alCerrar}>
       <TextInput mode="outlined" label="Nombre" value={nombre} onChangeText={setNombre} maxLength={50} />
       <Text variant="labelLarge">Icono</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>

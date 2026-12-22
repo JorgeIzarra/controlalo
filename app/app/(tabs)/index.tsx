@@ -109,7 +109,7 @@ function Pendientes({ r, alVerAvisos }: { r: Resumen; alVerAvisos: () => void })
     })),
   ];
   if (r.porRevisar)
-    filas.push({ clave: 'revisar', icono: 'eye-check-outline', texto: r.porRevisar === 1 ? '1 movimiento por revisar' : `${r.porRevisar} movimientos por revisar`, tono: neutro, ir: () => router.navigate({ pathname: '/movimientos', params: { porRevisar: '1' } }) });
+    filas.push({ clave: 'revisar', icono: 'eye-check-outline', texto: r.porRevisar === 1 ? '1 movimiento por revisar' : `${r.porRevisar} movimientos por revisar`, tono: neutro, ir: () => router.navigate({ pathname: '/movimientos', params: { porRevisar: String(Date.now()) } }) });
   if (r.avisosNoLeidos)
     filas.push({ clave: 'leidos', icono: 'email-alert-outline', texto: r.avisosNoLeidos === 1 ? '1 aviso del banco no se pudo leer' : `${r.avisosNoLeidos} avisos del banco no se pudieron leer`, tono: neutro, ir: alVerAvisos });
 

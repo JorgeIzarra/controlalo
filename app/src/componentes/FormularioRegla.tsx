@@ -20,7 +20,7 @@ export function FormularioRegla({ regla, descripcion, categorias, alCerrar }: { 
 
   if (regla)
     return (
-      <Hoja titulo={regla.patron} alCerrar={alCerrar}>
+      <Hoja titulo={regla.patron} ocupado={ocupado} alCerrar={alCerrar}>
         <Text variant="bodyLarge">{descripcion}</Text>
         <Text variant="bodyMedium">Borrarla no cambia los movimientos que ya están clasificados.</Text>
         <TextoError texto={error} />
@@ -45,7 +45,7 @@ export function FormularioRegla({ regla, descripcion, categorias, alCerrar }: { 
   }
 
   return (
-    <Hoja titulo="Nueva regla" alCerrar={alCerrar}>
+    <Hoja titulo="Nueva regla" ocupado={ocupado} alCerrar={alCerrar}>
       <TextInput mode="outlined" label="Comercio" value={patron} onChangeText={setPatron} maxLength={200} autoCapitalize="characters" />
       <SegmentedButtons value={tipoCoincidencia} onValueChange={setCoincidencia} buttons={[{ value: 'Contiene', label: 'Contiene' }, { value: 'Exacto', label: 'Es igual' }]} />
       <SegmentedButtons value={accion} onValueChange={setAccion} buttons={[{ value: 'Categoria', label: 'Categorizar' }, { value: 'Excluir', label: 'Excluir' }]} />

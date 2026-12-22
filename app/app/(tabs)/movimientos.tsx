@@ -1,5 +1,5 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { RefreshControl, SectionList, useWindowDimensions, View } from 'react-native';
@@ -17,7 +17,9 @@ import { ANCHO_AMPLIO, useColores } from '../../src/tema';
 export default function Movimientos() {
   const c = useColores();
   const amplio = useWindowDimensions().width >= ANCHO_AMPLIO;
-  const porRevisar = useLocalSearchParams<{ porRevisar?: string }>().porRevisar === '1';
+  /** '' = apagado; '1' = el chip; otro valor = se acaba de tocar la fila de Inicio. */
+  const parametro = useLocalSearchParams<{ porRevisar?: string }>().porRevisar ?? '';
+  const porRevisar = parametro !== '';
   const [mes, setMes] = useState(mesActual);
   const [texto, setTexto] = useState('');
   const [q, setQ] = useState('');
@@ -32,11 +34,11 @@ export default function Movimientos() {
     return () => clearTimeout(reloj);
   }, [texto]);
 
-  // Desde Inicio: los del mes actual, sin otros filtros.
-  const [venia, setVenia] = useState(false);
-  if (porRevisar !== venia) {
-    setVenia(porRevisar);
-    if (porRevisar) {
+  // Desde Inicio: los del mes actual, sin otros filtros. Cada toque trae un valor distinto.
+  const [visto, setVisto] = useState('');
+  if (parametro !== visto) {
+    setVisto(parametro);
+    if (parametro !== '' && parametro !== '1') {
       setMes(mesActual());
       setTexto('');
       setQ('');
@@ -51,9 +53,9 @@ export default function Movimientos() {
     queryFn: ({ pageParam }) => api.movimientos({ ...filtro, pagina: pageParam }),
     initialPageParam: 1,
     getNextPageParam: (p) => (p.pagina * p.tamano < p.total ? p.pagina + 1 : undefined),
-    placeholderData: keepPreviousData,
   });
-  const categorias = useQuery({ queryKey: ['categorias'], queryFn: api.categorias }).data ?? [];
+  const consultaCategorias = useQuery({ queryKey: ['categorias'], queryFn: api.categorias });
+  const categorias = consultaCategorias.data ?? [];
   const { deslizando, alDeslizar } = useRecargar(['movimientos', 'categorias']);
   const elementos = consulta.data?.pages.flatMap((p) => p.elementos) ?? [];
   const cargarMas = () => {
@@ -94,7 +96,12 @@ export default function Movimientos() {
         onEndReached={cargarMas}
         // Margen para que el botón flotante no tape el último movimiento.
         contentContainerStyle={[columna, { paddingHorizontal: 16, paddingBottom: 112 }]}
-        ListHeaderComponent={<Estado consulta={consulta} />}
+        ListHeaderComponent={
+          <>
+            {consultaCategorias.error ? <Estado consulta={consultaCategorias} /> : null}
+            <Estado consulta={consulta} />
+          </>
+        }
         ListFooterComponent={
           consulta.hasNextPage ? (
             <Button onPress={cargarMas} loading={consulta.isFetchingNextPage}>

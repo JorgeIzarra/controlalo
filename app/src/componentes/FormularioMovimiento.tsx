@@ -52,7 +52,7 @@ export function FormularioMovimiento({ movimiento: m, categorias, alCerrar }: { 
   const resolver = (nuevo: TipoMovimiento) => m && guardar(() => api.editarMovimiento(m.id, { tipo: nuevo }));
 
   return (
-    <Hoja titulo={!m ? 'Agregar gasto' : manual ? 'Editar gasto' : 'Movimiento del banco'} alCerrar={alCerrar}>
+    <Hoja titulo={!m ? 'Agregar gasto' : manual ? 'Editar gasto' : 'Movimiento del banco'} ocupado={ocupado} alCerrar={alCerrar}>
       {m?.porRevisar ? (
         <View style={{ backgroundColor: c.avisoContenedor, borderRadius: 12, padding: 14, gap: 8 }}>
           <Text variant="bodyLarge" style={{ color: c.sobreAviso }}>
