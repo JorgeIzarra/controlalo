@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
-import { Button, Chip, Menu, PaperProvider, SegmentedButtons, TextInput } from 'react-native-paper';
+import { Button, Checkbox, Chip, IconButton, Menu, PaperProvider, SegmentedButtons, TextInput } from 'react-native-paper';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import Movimientos from '../../app/(tabs)/movimientos';
@@ -10,7 +10,7 @@ import type { Movimiento } from '../api/tipos';
 import { FormularioMovimiento } from '../componentes/FormularioMovimiento';
 import { FormularioRegla } from '../componentes/FormularioRegla';
 
-jest.mock('../api', () => ({ api: { editarMovimiento: jest.fn(async () => ({})), movimientos: jest.fn(), categorias: jest.fn(async () => []), crearRegla: jest.fn(async () => ({})), vistaPreviaRegla: jest.fn() } }));
+jest.mock('../api', () => ({ api: { editarMovimiento: jest.fn(async () => ({})), movimientos: jest.fn(), categorias: jest.fn(async () => []), crearRegla: jest.fn(async () => ({})), editarMovimientos: jest.fn(async () => {}), vistaPreviaRegla: jest.fn() } }));
 jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => () => null);
 jest.mock('expo-router', () => ({ router: { setParams: jest.fn() }, useFocusEffect: () => {}, useLocalSearchParams: () => ({}) }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -106,3 +106,47 @@ test('sin endpoint de vista previa (404) se avisa y la regla se guarda igual', a
   ancho.mockRestore();
 });
 
+
+describe('selección en la tabla ancha', () => {
+  let ancho: jest.SpyInstance;
+  const casilla = (texto: string) => pantalla.root.findAllByType(Checkbox.Android).find((x) => x.props.accessibilityLabel.includes(texto))!;
+  const marcar = (texto: string) => act(async () => casilla(texto).props.onPress());
+  const pulsarIcono = async (etiqueta: string) => {
+    await act(async () => pantalla.root.findAllByType(IconButton).find((b) => b.props.accessibilityLabel === etiqueta)!.props.onPress());
+    await esperar();
+  };
+
+  beforeEach(async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    ancho = jest.spyOn(require('react-native/Libraries/Utilities/useWindowDimensions'), 'default').mockReturnValue({ width: 1280, height: 800, scale: 1, fontScale: 1 });
+    const elementos = [{ ...banco, id: 1, comercio: 'UNO' }, { ...banco, id: 2, comercio: 'DOS' }, { ...banco, id: 3, comercio: 'TRES' }];
+    // Hay una cuarta fila sin cargar.
+    (api.movimientos as jest.Mock).mockResolvedValue({ elementos, total: 4, pagina: 1, tamano: 50 });
+    (api.editarMovimientos as jest.Mock).mockClear();
+    await montar(<Movimientos />);
+  });
+  afterEach(() => ancho.mockRestore());
+
+  test('excluir envía exactamente los marcados', async () => {
+    await marcar('UNO');
+    await marcar('TRES');
+    await pulsar('Excluir');
+    await pulsar('Guardar');
+    expect((api.editarMovimientos as jest.Mock).mock.calls[0][0]).toEqual({ ids: [1, 3], tipo: 'Excluido' });
+  });
+
+  test('"seleccionar todo" marca solo lo cargado', async () => {
+    await marcar('los 3 movimientos cargados');
+    await pulsar('Excluir');
+    await pulsar('Guardar');
+    expect((api.editarMovimientos as jest.Mock).mock.calls[0][0]).toEqual({ ids: [1, 2, 3], tipo: 'Excluido' });
+  });
+
+  test('cambiar de mes vacía la selección', async () => {
+    await marcar('UNO');
+    expect(boton('Quitar selección')).toBeDefined();
+    await pulsarIcono('Mes anterior');
+    expect(casilla('UNO').props.status).toBe('unchecked');
+    expect(boton('Quitar selección')).toBeUndefined();
+  });
+});

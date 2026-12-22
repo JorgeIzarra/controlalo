@@ -7,7 +7,9 @@ import { diaPanama, dinero } from '../formato';
 import { useColores } from '../tema';
 import { FormularioLote, type AccionLote } from './FormularioLote';
 
-const ANCHOS = { casilla: 48, fecha: 110, categoria: 190, estado: 190, monto: 130 };
+const ANCHOS = { casilla: 40, fecha: 90, monto: 116 };
+/** Las columnas de texto se reparten lo que quede: el diseño ancho empieza en 900 px. */
+const FLEX = { comercio: { flex: 2, minWidth: 0 }, categoria: { flex: 1.3, minWidth: 0 }, estado: { flex: 1.3, minWidth: 0 } };
 
 interface Props {
   elementos: Movimiento[];
@@ -32,7 +34,7 @@ export function TablaMovimientos({ elementos, categorias, alAbrir, estilo, cabec
     if (!s.delete(id)) s.add(id);
     marcar(s);
   };
-  const fila = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, paddingHorizontal: 8, minHeight: 48, borderTopWidth: 1, borderTopColor: c.outlineVariant, backgroundColor: c.surface };
+  const fila = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8, paddingHorizontal: 8, minHeight: 48, borderTopWidth: 1, borderTopColor: c.outlineVariant, backgroundColor: c.surface };
   const titulo = { color: c.onSurfaceVariant, fontWeight: '700' as const };
 
   return (
@@ -68,9 +70,9 @@ export function TablaMovimientos({ elementos, categorias, alAbrir, estilo, cabec
                   />
                 </View>
                 <Text role="columnheader" variant="labelLarge" style={[titulo, { width: ANCHOS.fecha }]}>Fecha</Text>
-                <Text role="columnheader" variant="labelLarge" style={[titulo, { flex: 1 }]}>Comercio</Text>
-                <Text role="columnheader" variant="labelLarge" style={[titulo, { width: ANCHOS.categoria }]}>Categoría</Text>
-                <Text role="columnheader" variant="labelLarge" style={[titulo, { width: ANCHOS.estado }]}>Estado</Text>
+                <Text role="columnheader" variant="labelLarge" style={[titulo, FLEX.comercio]}>Comercio</Text>
+                <Text role="columnheader" variant="labelLarge" style={[titulo, FLEX.categoria]}>Categoría</Text>
+                <Text role="columnheader" variant="labelLarge" style={[titulo, FLEX.estado]}>Estado</Text>
                 <Text role="columnheader" variant="labelLarge" style={[titulo, { width: ANCHOS.monto, textAlign: 'right' }]}>Monto</Text>
               </View>
             ) : null}
@@ -90,13 +92,13 @@ export function TablaMovimientos({ elementos, categorias, alAbrir, estilo, cabec
                 <Casilla etiqueta={`Seleccionar ${m.comercio}, ${dinero(m.monto, m.moneda)}`} estado={marcado ? 'checked' : 'unchecked'} alAlternar={() => alternar(m.id)} />
               </View>
               <Text role="cell" variant="bodyMedium" style={{ width: ANCHOS.fecha }}>{diaPanama(m.fechaUtc)}</Text>
-              <View role="cell" style={{ flex: 1 }}>
+              <View role="cell" style={FLEX.comercio}>
                 <TouchableRipple accessibilityRole="button" accessibilityHint="Abre el movimiento" onPress={() => alAbrir(m)} style={{ paddingVertical: 12 }}>
                   <Text variant="bodyLarge" numberOfLines={1} style={{ color: c.primary }}>{m.comercio}</Text>
                 </TouchableRipple>
               </View>
-              <Text role="cell" variant="bodyMedium" numberOfLines={1} style={{ width: ANCHOS.categoria }}>{categorias.find((x) => x.id === m.categoriaId)?.nombre ?? '—'}</Text>
-              <Text role="cell" variant="bodyMedium" numberOfLines={2} style={{ width: ANCHOS.estado, color: m.porRevisar ? c.aviso : c.onSurfaceVariant }}>{estado}</Text>
+              <Text role="cell" variant="bodyMedium" numberOfLines={1} style={FLEX.categoria}>{categorias.find((x) => x.id === m.categoriaId)?.nombre ?? '—'}</Text>
+              <Text role="cell" variant="bodyMedium" numberOfLines={2} style={[FLEX.estado, { color: m.porRevisar ? c.aviso : c.onSurfaceVariant }]}>{estado}</Text>
               <Text role="cell" variant="titleSmall" style={{ width: ANCHOS.monto, textAlign: 'right', fontVariant: ['tabular-nums'], color: excluido ? c.onSurfaceVariant : c.onSurface, textDecorationLine: excluido ? 'line-through' : 'none' }}>
                 {dinero(m.monto, m.moneda)}
               </Text>
