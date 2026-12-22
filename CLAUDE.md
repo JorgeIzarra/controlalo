@@ -24,7 +24,7 @@ Estructura planificada (PRD 9.2):
 - `lector/`: Google Apps Script en JS. `lector-bac.js` (parser puro `leerAvisoBac(texto)` → campos o `null`), `envio.js` (lotes, marca y reintento), `principal.js` (disparador, `importarDesde`, `instalar`, `capturarEjemplo`). Pruebas con `node:test`; ejemplos en `lector/fixtures/bac/` (Apéndice A del PRD).
 - `backend/src/Controlalo.Core/`: normalización, clasificación y cálculos del inicio. **Sin dependencias de EF ni de Azure.** Todos los cálculos viven aquí; la app solo los muestra. La API y el MCP lo reutilizan.
 - `backend/src/Controlalo.Api/`: Azure Functions .NET 10 aislado (Flex Consumption), EF Core con migraciones, autenticación.
-- `backend/src/Controlalo.Mcp/`: herramientas MCP de solo lectura (cómo se aloja lo decide T11; ver PRD 9.5, opciones A y B).
+- `backend/src/Controlalo.Mcp/`: protocolo MCP, límite por minuto y contratos. Las herramientas de solo lectura viven en `Controlalo.Api/Mcp/` y se sirven en `/api/mcp`, dentro de la misma Function App (opción C, D-17). Guía de conexión: `docs/mcp.md`.
 - `backend/tests/Controlalo.Tests/`: xUnit; las de integración llevan `Category=Integration`.
 - `app/`: Expo + TypeScript, Expo Router, React Native Paper 5, TanStack Query.
 - `infra/main.bicep`: todos los recursos de Azure.
