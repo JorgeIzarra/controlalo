@@ -26,7 +26,7 @@ test('Luhn y marcas de tiempo', () => {
 
 test('Luhn: tarjeta sola, entre comillas, tras =, agrupada y con otro grupo delante', () => {
   const n = tarjeta.join('');
-  const n19 = ['4111', '1111', '1111', '1111', '110'];
+  const n19 = ['4111', '1111', '1111', '1112', '001'];
   for (const texto of [
     n,
     `"${n}"`,
@@ -38,6 +38,15 @@ test('Luhn: tarjeta sola, entre comillas, tras =, agrupada y con otro grupo dela
     `2026 ${tarjeta.join(' ')}`,
   ]) {
     assert.equal(reglas(texto, []).length, 1, JSON.stringify(texto));
+  }
+});
+
+test('Luhn: tarjeta agrupada seguida de un CVV de 3 dígitos', () => {
+  for (const sep of [' ', '-']) {
+    for (const cvv of ['123', '987']) {
+      const texto = `${tarjeta.join(sep)}${sep}${cvv}`;
+      assert.equal(reglas(texto, []).length, 1, texto);
+    }
   }
 });
 
@@ -155,7 +164,7 @@ test('build web: un hash en el nombre de un chunk no es una tarjeta', (t) => {
   const r = repo(t);
   r.escribir(`app/dist/assets/_layout-9x${numero}z7q2.js`, 'console.log(1);\n');
   r.escribir(`app/dist/assets/entry-${numero}x9k2.js`, 'console.log(2);\n');
-  r.escribir(`app/dist/assets/entry-x9k2${numero}.js`, 'console.log(3);\n');
+  r.escribir(`app/dist/assets/entry-x9kz${numero}.js`, 'console.log(3);\n');
   assert.equal(r.correr().codigo, 0);
 });
 
@@ -167,6 +176,14 @@ test('build web: un hash hexadecimal largo en JS minificado no es una tarjeta', 
 
 test('build web: una tarjeta real entre comillas sí se detecta', (t) => {
   for (const texto of [`var n="${numero}";`, `var n="${tarjeta.join(' ')}";`]) {
+    const r = repo(t);
+    r.escribir('app/dist/a.js', `${texto}\n`);
+    assert.equal(r.correr().codigo, 1, texto);
+  }
+});
+
+test('build web: una tarjeta agrupada pegada a letras sí se detecta', (t) => {
+  for (const texto of [`id${tarjeta.join(' ')}`, `${tarjeta.join(' ')}a`]) {
     const r = repo(t);
     r.escribir('app/dist/a.js', `${texto}\n`);
     assert.equal(r.correr().codigo, 1, texto);

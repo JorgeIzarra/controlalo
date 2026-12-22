@@ -31,18 +31,24 @@ const PREFIJOS = new RegExp(
 
 // 13 a 19 dígitos seguidos, o escritos en grupos como en una tarjeta:
 // 4-4-4-(4, 4-3 o 1 a 7) y 4-6-5, con el mismo separador (espacio, espacio duro o guion).
-const CUERPO =
+const AGRUPADOS =
   '\\d{4}([ \\u00A0-])\\d{4}\\2\\d{4}\\2(?:\\d{4}(?:\\2\\d{3})?|\\d{1,7})' +
-  '|\\d{4}([ \\u00A0-])\\d{6}\\3\\d{5}' +
-  '|\\d{13,19}';
+  '|\\d{4}([ \\u00A0-])\\d{6}\\3\\d{5}';
+const SEGUIDOS = '\\d{13,19}';
 // Un lookahead prueba en cada posición sin consumir, para ver también un número
 // agrupado después de otro grupo de dígitos ("2026 4111 ...").
-const crearNumeros = (izquierda, derecha, antes = '') =>
-  new RegExp(`(?=${antes}${izquierda}((?:${CUERPO}))${derecha})`, 'g');
-const NUMEROS = crearNumeros('(?<!\\d)', '(?!\\d)');
+const crearNumeros = (cuerpo, izquierda, derecha, antes = '') =>
+  new RegExp(`(?=${antes}${izquierda}((?:${cuerpo}))${derecha})`, 'g');
+const NUMEROS = crearNumeros(`${AGRUPADOS}|${SEGUIDOS}`, '(?<!\\d)', '(?!\\d)');
 // En el build web además se ignora la parte decimal (".36363..." del código minificado),
-// no "No.4111...", y un número pegado a letras (hash hexadecimal o base36 de un chunk).
-const NUMEROS_DIST = crearNumeros('(?<![A-Za-z0-9])', '(?![A-Za-z0-9])', '(?<!(?<![A-Za-z])\\.)');
+// no "No.4111...", y una tira continua pegada a letras (hash hexadecimal o base36 de un chunk).
+// Las agrupadas con separadores sí se detectan aunque toquen letras.
+const NUMEROS_DIST = crearNumeros(
+  `(?<!\\d)(?:${AGRUPADOS})(?!\\d)|(?<![A-Za-z0-9])${SEGUIDOS}(?![A-Za-z0-9])`,
+  '',
+  '',
+  '(?<!(?<![A-Za-z])\\.)',
+);
 
 function luhn(numero) {
   let suma = 0;
@@ -59,7 +65,7 @@ function hayTarjeta(linea, numeros) {
     const n = texto.replace(/[ \u00A0-]/g, '');
     // 13 dígitos que empiezan en 1 = marca de tiempo en milisegundos; solo ceros = relleno.
     if (n.length < 13 || n.length > 19 || /^1\d{12}$/.test(n) || /^0+$/.test(n)) continue;
-    if (luhn(n)) return true;
+    if (luhn(n) || (/\D\d{3}$/.test(texto) && luhn(n.slice(0, 16)))) return true;
   }
   return false;
 }
