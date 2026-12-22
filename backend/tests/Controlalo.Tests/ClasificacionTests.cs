@@ -57,6 +57,29 @@ public class ClasificacionTests
     }
 
     [Fact]
+    public void ExactoGanaAContieneConElMismoPatron()
+    {
+        // RF-09: "aplicar a este comercio" crea un Exacto sobre una regla semilla Contiene.
+        Regla[] reglas =
+        [
+            new("MCDONALDS", TipoCoincidencia.Contiene, AccionRegla.Categoria, Comida),
+            new("MCDONALDS", TipoCoincidencia.Exacto, AccionRegla.Categoria, 9),
+        ];
+
+        Assert.Equal(9, Clasificar("MCDONALDS", reglas: reglas).CategoriaId);
+    }
+
+    [Theory]
+    [InlineData("CASHBACK PANAMA", "USD", "Rechazada", "No aprobada", false)]
+    [InlineData("TIENDA EJEMPLO", "EUR", "Rechazada", "No aprobada", false)]
+    [InlineData("CASHBACK PANAMA", "EUR", "Aprobada", "Moneda no soportada", true)]
+    public void EstadoLuegoMonedaLuegoExclusion(
+        string comercio, string moneda, string estado, string motivo, bool porRevisar) =>
+        Assert.Equal(
+            new Clasificacion(TipoMovimiento.Excluido, motivo, null, porRevisar),
+            Clasificar(comercio, moneda, estado));
+
+    [Fact]
     public void LaExclusionVaAntesQueLaCategoria()
     {
         Regla[] reglas =
@@ -91,6 +114,16 @@ public class ClasificacionTests
             ["Comida", "Supermercado", "Transporte", "Entretenimiento", "Compras", "Servicios", "Salud", "Educación", "Otros", "Sin categoría"],
             DatosIniciales.Categorias.Select(c => c.Nombre));
         Assert.Equal(Enumerable.Range(1, 10), DatosIniciales.Categorias.Select(c => c.Id));
-        Assert.All(DatosIniciales.Reglas, r => Assert.Equal(TipoCoincidencia.Contiene, r.TipoCoincidencia));
+        Assert.Equal(
+            [
+                new("CC BANCO GENERAL", TipoCoincidencia.Contiene, AccionRegla.Excluir, null, "Compra de saldo"),
+                new("CASHBACK", TipoCoincidencia.Contiene, AccionRegla.Excluir, null, "Canje de cashback"),
+                new("UBER EATS", TipoCoincidencia.Contiene, AccionRegla.Categoria, Comida),
+                new("UBER RIDES", TipoCoincidencia.Contiene, AccionRegla.Categoria, Transporte),
+                new("UBER *", TipoCoincidencia.Contiene, AccionRegla.Categoria, Transporte),
+                new("MCDONALDS", TipoCoincidencia.Contiene, AccionRegla.Categoria, Comida),
+                new("CINEPOLIS", TipoCoincidencia.Contiene, AccionRegla.Categoria, 4),
+            ],
+            DatosIniciales.Reglas);
     }
 }
