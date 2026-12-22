@@ -64,4 +64,30 @@ public class AnalisisTests
         Assert.Equal([new("Video", 10.5m)], Analisis.Recurrentes(compras, Ahora, 2));
         Assert.Empty(Analisis.Recurrentes(compras, Ahora, 4));
     }
+
+    [Fact]
+    public void El_monto_tipico_es_la_mediana_y_no_el_promedio()
+    {
+        Compra[] compras =
+        [
+            Compra("2025-12-05T12:00:00Z", 10, "Luz"),
+            Compra("2026-01-05T12:00:00Z", 10, "Luz"),
+            Compra("2026-02-05T12:00:00Z", 100, "Luz"),
+        ];
+        Assert.Equal([new("Luz", 10)], Analisis.Recurrentes(compras, Ahora, 3));
+    }
+
+    [Fact]
+    public void Los_meses_de_un_recurrente_son_los_de_Panama()
+    {
+        Compra[] compras =
+        [
+            // 04:59Z del día 1 es todavía el mes anterior en Panamá.
+            Compra("2026-02-01T04:59:00Z", 20, "Enero y febrero"),
+            Compra("2026-02-10T12:00:00Z", 20, "Enero y febrero"),
+            Compra("2026-01-15T12:00:00Z", 5, "Borde de la ventana"),
+            Compra("2026-03-01T04:59:00Z", 5, "Borde de la ventana"),
+        ];
+        Assert.Equal([new("Enero y febrero", 20), new("Borde de la ventana", 5)], Analisis.Recurrentes(compras, Ahora, 2));
+    }
 }

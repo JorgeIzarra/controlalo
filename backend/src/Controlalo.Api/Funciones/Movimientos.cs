@@ -24,13 +24,7 @@ public class FuncionesMovimientos(ControlaloDb db)
     /// <summary>Límites UTC de un mes de America/Panama.</summary>
     public static IQueryable<FilaMovimiento> DelMes(IQueryable<FilaMovimiento> consulta, DateOnly mes)
     {
-        DateTimeOffset Inicio(DateOnly d)
-        {
-            var mediodia = new DateTimeOffset(d.Year, d.Month, d.Day, 12, 0, 0, TimeSpan.Zero);
-            return new DateTimeOffset(d.Year, d.Month, d.Day, 0, 0, 0, MesPanama.HoraLocal(mediodia).Offset).ToUniversalTime();
-        }
-
-        DateTimeOffset desde = Inicio(mes), hasta = Inicio(mes.AddMonths(1));
+        DateTimeOffset desde = MesPanama.InicioDelDia(mes), hasta = MesPanama.InicioDelDia(mes.AddMonths(1));
         return consulta.Where(m => m.FechaUtc >= desde && m.FechaUtc < hasta);
     }
 

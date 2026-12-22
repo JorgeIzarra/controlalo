@@ -1,5 +1,8 @@
 using System.Net;
+using Controlalo.Api.Mcp;
+using Controlalo.Api.Web;
 using Controlalo.Mcp;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Controlalo.Tests.Api;
@@ -34,6 +37,19 @@ public class McpSeguridadTests
         foreach (var peticion in new[] { "/api/mcp?code=" + ApiDePrueba.ClaveMcp, "/api/MCP/" })
             Assert.Equal(HttpStatusCode.Unauthorized, (await api.Pedir(HttpMethod.Post, peticion, "{}", clave: ApiDePrueba.ClaveMcp)).StatusCode);
         Assert.Equal(0, trampa.Conexiones);
+    }
+
+    [Fact]
+    public async Task La_funcion_no_abre_si_la_tuberia_no_valido_la_clave()
+    {
+        await using var api = ApiDePrueba.SinContenedores();
+        await using var ambito = api.Servicios.CreateAsyncScope();
+        var funcion = ActivatorUtilities.CreateInstance<FuncionMcp>(ambito.ServiceProvider);
+        var http = new DefaultHttpContext();
+
+        var fallo = await Assert.ThrowsAsync<Fallo>(() => funcion.Atender(http.Request));
+
+        Assert.Equal(401, fallo.Estado);
     }
 
     [Fact]
