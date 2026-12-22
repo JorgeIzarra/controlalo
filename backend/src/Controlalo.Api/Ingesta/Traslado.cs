@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Azure;
+using Azure.Identity;
 using Controlalo.Api.Datos;
 using Controlalo.Api.Web;
 using Controlalo.Core;
@@ -45,7 +46,7 @@ public class Traslado(Bufer bufer, IServiceScopeFactory ambitos, ILoggerFactory 
                 await TrasladarAsync(db, await bufer.LeerAsync(ct), ct);
             }
             // Sin conexión, el SDK de Azure lanza AggregateException tras sus reintentos.
-            catch (Exception ex) when (ex is RequestFailedException or AggregateException)
+            catch (Exception ex) when (ex is RequestFailedException or AuthenticationFailedException or AggregateException)
             {
                 // Lo pendiente sigue en el búfer; el usuario puede ver lo que ya está en SQL.
                 _log.LogError("Búfer no disponible: {Tipo}", ex.GetType().Name);

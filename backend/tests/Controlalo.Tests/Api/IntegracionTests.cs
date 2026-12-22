@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using Azure.Core;
 using Azure.Data.Tables;
+using Azure.Identity;
 using Controlalo.Api.Datos;
 using Controlalo.Api.Funciones;
 using Controlalo.Api.Ingesta;
@@ -178,6 +180,27 @@ public class IntegracionTests
             new TableSharedKeyCredential("cuenta", Convert.ToBase64String(new byte[32])),
             new TableClientOptions { Retry = { MaxRetries = 1 } });
         await using var api = ApiDePrueba.ConContenedores(cambios: s => s.AddSingleton(sinNadie));
+
+        Assert.Equal(10, (await api.Usuario(Get, "/api/categorias")).GetArrayLength());
+        Assert.Contains(api.Logs, l => l.StartsWith("Búfer no disponible"));
+    }
+
+    private sealed class CredencialQueFalla : TokenCredential
+    {
+        public override AccessToken GetToken(TokenRequestContext requestContext, CancellationToken cancellationToken) =>
+            throw new AuthenticationFailedException("La credencial administrada no está disponible.");
+
+        public override ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken cancellationToken) =>
+            ValueTask.FromException<AccessToken>(new AuthenticationFailedException("La credencial administrada no está disponible."));
+    }
+
+    [Fact]
+    public async Task Un_fallo_de_la_credencial_del_bufer_no_tumba_la_peticion_de_usuario()
+    {
+        var sinCredencial = new TableClient(
+            new Uri("https://cuenta.table.core.windows.net"), "bufer", new CredencialQueFalla(),
+            new TableClientOptions { Retry = { MaxRetries = 0 } });
+        await using var api = ApiDePrueba.ConContenedores(cambios: s => s.AddSingleton(sinCredencial));
 
         Assert.Equal(10, (await api.Usuario(Get, "/api/categorias")).GetArrayLength());
         Assert.Contains(api.Logs, l => l.StartsWith("Búfer no disponible"));
