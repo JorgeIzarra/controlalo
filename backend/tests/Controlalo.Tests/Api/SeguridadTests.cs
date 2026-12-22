@@ -10,7 +10,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Controlalo.Tests.Api;
 
-/// <summary>PRD 10.4 y 10.6 (sin MCP). No necesitan Docker.</summary>
+/// <summary>PRD 10.4 y 10.6 (el MCP está en McpSeguridadTests). No necesitan Docker.</summary>
 public class SeguridadTests
 {
     public static TheoryData<string, string> RutasDeUsuario()
@@ -19,7 +19,7 @@ public class SeguridadTests
         foreach (var (_, _, d) in ApiDePrueba.Funciones())
         {
             var ruta = d.Route!;
-            if (ruta == "health" || ruta.StartsWith("ingest/") || d.Methods![0] == "options") continue;
+            if (ruta is "health" or "mcp" || ruta.StartsWith("ingest/") || d.Methods![0] == "options") continue;
             datos.Add(d.Methods![0].ToUpperInvariant(), "/api/" + Regex.Replace(ruta, @"\{id:int\}", "1"));
         }
         return datos;

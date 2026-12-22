@@ -3,6 +3,7 @@ using Azure.Identity;
 using Controlalo.Api.Datos;
 using Controlalo.Api.Ingesta;
 using Controlalo.Api.Web;
+using Controlalo.Mcp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,11 +23,14 @@ public static class Servicios
         servicios.AddSingleton(TimeProvider.System);
         servicios.AddSingleton(Tuberia.ClavesDeGoogle());
         servicios.AddSingleton<Traslado>();
+        servicios.AddSingleton<LimitePorMinuto>();
         servicios.AddSingleton<Tuberia>();
         // EF y Azure registran valores y URLs: solo pasan los registros propios (10.6).
         servicios.AddLogging(l => l
             .AddFilter((categoria, nivel) => categoria == "Controlalo" ? nivel >= LogLevel.Information : nivel >= LogLevel.Warning)
-            .AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None));
+            .AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None)
+            // El SDK registra las excepciones con su mensaje.
+            .AddFilter("ModelContextProtocol", LogLevel.None));
         return servicios;
     }
 

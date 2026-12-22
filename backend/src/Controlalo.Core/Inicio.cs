@@ -12,6 +12,13 @@ public static class MesPanama
         var local = HoraLocal(instante);
         return new(local.Year, local.Month, 1);
     }
+
+    /// <summary>El instante UTC en que empieza ese día en Panamá.</summary>
+    public static DateTimeOffset InicioDelDia(DateOnly dia)
+    {
+        var medianoche = dia.ToDateTime(TimeOnly.MinValue);
+        return new DateTimeOffset(medianoche, Zona.GetUtcOffset(medianoche)).ToUniversalTime();
+    }
 }
 
 public record Movimiento(DateTimeOffset FechaUtc, decimal Monto, TipoMovimiento Tipo, int? CategoriaId);

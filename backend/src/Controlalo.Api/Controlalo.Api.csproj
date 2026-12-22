@@ -33,6 +33,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Controlalo.Core\Controlalo.Core.csproj" />
+    <ProjectReference Include="..\Controlalo.Mcp\Controlalo.Mcp.csproj" />
   </ItemGroup>
 
 </Project>

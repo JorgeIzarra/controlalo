@@ -37,6 +37,7 @@ public sealed class ApiDePrueba : IAsyncDisposable
     public const string Clave = "clave-de-ingesta-inventada";
     public const string Cliente = "cliente-web-prueba";
     public const string Sub = "sub-permitido";
+    public const string ClaveMcp = "clave-de-analisis-inventada";
     public const string Origen = "http://localhost:8081";
 
     internal static readonly RsaSecurityKey Llave = new(RSA.Create(2048)) { KeyId = "prueba" };
@@ -79,12 +80,18 @@ public sealed class ApiDePrueba : IAsyncDisposable
     }
 
     /// <summary>Sin contenedores: para lo que se rechaza antes de tocar la base o el búfer.</summary>
-    public static ApiDePrueba SinContenedores(string sql = "", string clave = Clave) => new(Variables(sql, clave), null);
+    public static ApiDePrueba SinContenedores(
+        string sql = "", string clave = Clave, string claveMcp = ClaveMcp, Action<IServiceCollection>? cambios = null)
+    {
+        var variables = Variables(sql, clave);
+        variables["MCP_KEY"] = claveMcp;
+        return new(variables, null, cambios);
+    }
 
     /// <summary>SQL Server real (variable SQL_CONNECTION) y Azurite, con base y tabla propias.</summary>
     public static ApiDePrueba ConContenedores(string? sql = null, Action<IServiceCollection>? cambios = null)
     {
-        if (sql is not null) return new(Variables(sql, Clave), null);
+        if (sql is not null) return new(Variables(sql, Clave), null, cambios);
         var servidor = Environment.GetEnvironmentVariable("SQL_CONNECTION")
             ?? throw new InvalidOperationException("Define SQL_CONNECTION con el SQL Server de pruebas.");
         var cadena = new SqlConnectionStringBuilder(servidor) { InitialCatalog = "controlalo_" + Guid.NewGuid().ToString("N") };
@@ -95,6 +102,7 @@ public sealed class ApiDePrueba : IAsyncDisposable
     {
         ["SQL_CONNECTION"] = sql,
         ["INGEST_KEY"] = clave,
+        ["MCP_KEY"] = ClaveMcp,
         ["GOOGLE_CLIENT_IDS"] = "cliente-android-prueba, " + Cliente,
         ["ALLOWED_GOOGLE_SUBS"] = Sub,
         ["ALLOWED_ORIGINS"] = Origen,
@@ -126,6 +134,37 @@ public sealed class ApiDePrueba : IAsyncDisposable
         if (clave is not null) peticion.Headers.Add("X-Ingest-Key", clave);
         if (origen is not null) peticion.Headers.Add("Origin", origen);
         return await Http.SendAsync(peticion, ct);
+    }
+
+    public Task<HttpResponseMessage> Mcp(
+        string metodoMcp, object? parametros = null, string? clave = ClaveMcp, int? id = 1)
+    {
+        var peticion = new HttpRequestMessage(HttpMethod.Post, "/api/mcp")
+        {
+            Content = JsonContent.Create(new Dictionary<string, object?> { ["jsonrpc"] = "2.0", ["method"] = metodoMcp, ["params"] = parametros ?? new { } }
+                .Concat(id is null ? [] : [new("id", id)]).ToDictionary()),
+        };
+        peticion.Headers.Accept.ParseAdd("application/json, text/event-stream");
+        if (clave is not null) peticion.Headers.Authorization = new AuthenticationHeaderValue("Bearer", clave);
+        return Http.SendAsync(peticion);
+    }
+
+    /// <summary>El "result" de una petición MCP que debe responder 200.</summary>
+    public async Task<JsonElement> ResultadoMcp(string metodoMcp, object? parametros = null)
+    {
+        var r = await Mcp(metodoMcp, parametros);
+        var texto = await r.Content.ReadAsStringAsync();
+        Assert.True(r.IsSuccessStatusCode, $"{metodoMcp}: {(int)r.StatusCode} {texto}");
+        var datos = texto.Split('\n').Single(l => l.StartsWith("data: "))[6..];
+        return JsonDocument.Parse(datos).RootElement.GetProperty("result").Clone();
+    }
+
+    /// <summary>Ejecuta una herramienta: si falló y su texto.</summary>
+    public async Task<(bool Error, string Texto)> Herramienta(string nombre, object? argumentos = null)
+    {
+        var r = await ResultadoMcp("tools/call", new { name = nombre, arguments = argumentos ?? new { } });
+        return (r.TryGetProperty("isError", out var e) && e.GetBoolean(),
+            r.GetProperty("content")[0].GetProperty("text").GetString()!);
     }
 
     /// <summary>Petición de usuario permitido que debe responder bien.</summary>

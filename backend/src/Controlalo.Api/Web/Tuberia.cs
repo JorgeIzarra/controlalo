@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using Controlalo.Api.Ingesta;
+using Controlalo.Mcp;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Middleware;
@@ -17,12 +18,13 @@ namespace Controlalo.Api.Web;
 
 /// <summary>
 /// CORS, autenticación (10.1 y 10.2), traslado del búfer (9.6), errores y log (10.6) de toda petición HTTP.
-/// Todo exige un token de Google salvo /health, /ingest/* y el preflight de CORS.
+/// Todo exige un token de Google salvo /health, /ingest/*, /mcp y el preflight de CORS.
 /// </summary>
 public class Tuberia(
     IConfiguration config,
     BaseConfigurationManager clavesGoogle,
     Traslado traslado,
+    LimitePorMinuto limiteMcp,
     ILoggerFactory logs)
 {
     private readonly ILogger _log = logs.CreateLogger("Controlalo");
@@ -51,6 +53,11 @@ public class Tuberia(
             if (ruta.StartsWithSegments("/api/ingest"))
             {
                 ValidarClaveDeIngesta(http.Request);
+            }
+            else if (ruta.StartsWithSegments("/api/mcp"))
+            {
+                // El búfer lo traslada el servidor MCP al ejecutar una herramienta: conectar no despierta la base (9.6).
+                ValidarClaveDeAnalisis(http);
             }
             else if (!string.Equals(ruta.Value, "/api/health", StringComparison.OrdinalIgnoreCase))
             {
@@ -104,13 +111,34 @@ public class Tuberia(
 
     private void ValidarClaveDeIngesta(HttpRequest req)
     {
-        var esperada = config["INGEST_KEY"];
-        // Se comparan los hashes para que tampoco se filtre el largo de la clave.
-        if (string.IsNullOrEmpty(esperada) || !CryptographicOperations.FixedTimeEquals(
-                SHA256.HashData(Encoding.UTF8.GetBytes(req.Headers["X-Ingest-Key"].ToString())),
-                SHA256.HashData(Encoding.UTF8.GetBytes(esperada))))
+        if (!MismaClave(req.Headers["X-Ingest-Key"].ToString(), config["INGEST_KEY"]))
             throw new Fallo(401, "Clave de ingesta ausente o incorrecta.");
     }
+
+    /// <summary>Clave de análisis (10.5): solo abre /api/mcp.</summary>
+    private void ValidarClaveDeAnalisis(HttpContext http)
+    {
+        var cabecera = http.Request.Headers.Authorization.ToString();
+        if (!cabecera.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            || !MismaClave(cabecera[7..].Trim(), config["MCP_KEY"]))
+        {
+            http.Response.Headers.WWWAuthenticate = "Bearer";
+            throw new Fallo(401, "Clave de análisis ausente o incorrecta.");
+        }
+
+        // Después de la clave: un extraño no puede agotar el cupo del usuario.
+        if (!limiteMcp.Permitir())
+            throw new Fallo(429, "Demasiadas peticiones; espera un minuto.");
+        http.Items[ClaveDeAnalisisValida] = true;
+    }
+
+    public const string ClaveDeAnalisisValida = "mcp";
+
+    private static bool MismaClave(string recibida, string? esperada) =>
+        // Se comparan los hashes para que tampoco se filtre el largo de la clave.
+        !string.IsNullOrEmpty(esperada) && CryptographicOperations.FixedTimeEquals(
+            SHA256.HashData(Encoding.UTF8.GetBytes(recibida)),
+            SHA256.HashData(Encoding.UTF8.GetBytes(esperada)));
 
     private async Task<string> ValidarTokenAsync(HttpRequest req)
     {
