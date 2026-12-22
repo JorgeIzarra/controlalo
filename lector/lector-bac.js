@@ -19,7 +19,7 @@ function lineasSignificativas(texto) {
 }
 
 function extraerTarjeta(texto) {
-  const match = texto.match(/terminada en\s+(\d{4})/i);
+  const match = texto.match(/terminada en\s*:?\s*(\d{4})/i);
   return match ? match[1] : null;
 }
 
@@ -65,7 +65,6 @@ function leerAvisoBac(textoPlano) {
     valores.push(limpia);
   }
 
-  // Esperado: merchant, amountLine, bankTimeText, purchaseType, status
   if (valores.length < 5) return null;
 
   const merchant = valores[0];
@@ -77,27 +76,7 @@ function leerAvisoBac(textoPlano) {
 
   const bankTimeText = (valores[2].match(/\d{4}\/\d{2}\/\d{2}-\d{2}:\d{2}:\d{2}/) || [null])[0];
   const purchaseType = valores[3] || null;
-
-  // status puede ser la última o haber líneas extra; buscar Aprobada/Rechazada
-  let status = null;
-  for (let i = 4; i < valores.length; i++) {
-    if (/^(aprobada|rechazada)$/i.test(valores[i])) {
-      status = valores[i][0].toUpperCase() + valores[i].slice(1).toLowerCase();
-      // si status no está en posición 4, lo que hay antes era parte de purchaseType
-      if (i > 4) {
-        const extra = valores.slice(4, i).join(" ").trim();
-        // no debería pasar, pero por seguridad
-        if (extra) {
-          // purchaseType ya tomada como valores[3]
-        }
-      }
-      break;
-    }
-  }
-  // caso común: valores[4] es status
-  if (!status && /^(aprobada|rechazada)$/i.test(valores[4])) {
-    status = valores[4][0].toUpperCase() + valores[4].slice(1).toLowerCase();
-  }
+  const status = valores[4] || null;
 
   if (!merchant || !bankTimeText || !purchaseType || !status || !cardLast4) return null;
 
@@ -112,4 +91,6 @@ function leerAvisoBac(textoPlano) {
   };
 }
 
-module.exports = { leerAvisoBac };
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { leerAvisoBac };
+}

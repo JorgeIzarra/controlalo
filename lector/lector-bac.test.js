@@ -134,3 +134,8 @@ test("normaliza espacios, tabulaciones y entidades html", () => {
     bankTimeText: "2026/03/12-08:05:10",
   });
 });
+
+test("acepta cualquier texto de estado en su posición", () => {
+  const texto = leerFixture("compra-rechazada.txt").replace("Rechazada", "Reversada por el banco");
+  assert.equal(leerAvisoBac(texto).status, "Reversada por el banco");
+});

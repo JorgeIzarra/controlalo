@@ -1,24 +1,13 @@
-const CONSULTA_BAC = 'from:notificacion_pa@pa.bac.net subject:"Transaccion Realizada" newer_than:2d';
-const NOMBRE_DISPARADOR = "controlalo_cada5min";
-
 function crearPrincipal(deps) {
   const gmail = deps.gmail;
   const envio = deps.envio;
   const leerAviso = deps.leerAvisoBac;
   const reloj = deps.reloj || (() => new Date());
-  const logger = deps.logger || console;
+  const logger = deps.logger;
 
   function ahora() {
     const valor = reloj();
     return valor instanceof Date ? valor : new Date(valor);
-  }
-
-  function formatearFechaParaBusqueda(fecha) {
-    const d = fecha instanceof Date ? fecha : new Date(fecha);
-    const anio = d.getUTCFullYear();
-    const mes = String(d.getUTCMonth() + 1).padStart(2, "0");
-    const dia = String(d.getUTCDate()).padStart(2, "0");
-    return `${anio}/${mes}/${dia}`;
   }
 
   function fechaUnDiaAntes(iso) {
@@ -30,37 +19,20 @@ function crearPrincipal(deps) {
   function normalizarFechaEntrada(valor) {
     if (valor instanceof Date) return valor;
     if (typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor)) {
-      return new Date(`${valor}T00:00:00Z`);
+      return new Date(`${valor}T00:00:00-05:00`); // medianoche en America/Panama
     }
     const d = new Date(valor);
     if (Number.isNaN(d.getTime())) throw new Error("Fecha inválida");
     return d;
   }
 
-  function obtenerMensajes(consulta) {
-    if (gmail.listarMensajes) return gmail.listarMensajes(consulta);
-    if (gmail.buscar) return gmail.buscar(consulta);
-    throw new Error("No hay cliente de Gmail configurado");
-  }
-
-  function leerMensaje(mensaje) {
-    if (gmail.leerMensaje) return gmail.leerMensaje(mensaje);
-    return {
-      id: mensaje.getId(),
-      fecha: new Date(Number(mensaje.getDate ? mensaje.getDate().getTime() : mensaje.date)).toISOString(),
-      asunto: mensaje.getSubject ? mensaje.getSubject() : mensaje.subject || "",
-      textoPlano: mensaje.getPlainBody ? mensaje.getPlainBody() : mensaje.plainBody || "",
-    };
-  }
-
   function construirConsulta(desde) {
-    const base = 'from:notificacion_pa@pa.bac.net subject:"Transaccion Realizada"';
-    if (!desde) return `${base} newer_than:2d`;
-    return `${base} after:${formatearFechaParaBusqueda(desde)}`;
+    const segundos = Math.floor(desde.getTime() / 1000);
+    return `from:notificacion_pa@pa.bac.net subject:"Transaccion Realizada" after:${segundos}`;
   }
 
   function convertirMensaje(mensaje) {
-    const datos = leerMensaje(mensaje);
+    const datos = gmail.leerMensaje(mensaje);
     const recibido = datos.fecha ? new Date(datos.fecha).toISOString() : ahora().toISOString();
     const textoPlano = datos.textoPlano || "";
     const leido = leerAviso(textoPlano);
@@ -90,105 +62,91 @@ function crearPrincipal(deps) {
     };
   }
 
-  async function importarDesde(fecha) {
-    const desde = normalizarFechaEntrada(fecha);
+  function procesarConsulta(desde, marcaInicio) {
     const consulta = construirConsulta(desde);
-    const mensajes = obtenerMensajes(consulta) || [];
+    const mensajes = gmail.listarMensajes(consulta);
     const movimientos = [];
     const noLeidos = [];
-    let fechaMax = null;
 
     for (const mensaje of mensajes) {
       const convertido = convertirMensaje(mensaje);
       if (convertido.tipo === "movimiento") movimientos.push(convertido.valor);
       else noLeidos.push(convertido.valor);
-      const fechaMensaje = convertido.valor.receivedAt || convertido.valor.fecha;
-      if (fechaMensaje && (!fechaMax || fechaMensaje > fechaMax)) fechaMax = fechaMensaje;
     }
 
-    const fechaProcesadaHasta = fechaMax || ahora().toISOString();
-    const resultado = await envio.procesarLote({ movimientos, noLeidos, fechaProcesadaHasta });
+    const resultado = envio.procesarLote({ movimientos, noLeidos, marcaProcesadaHasta: marcaInicio });
     logger.info(`Controlalo: ${movimientos.length} movimientos, ${noLeidos.length} no leídos.`);
-    return { consulta, movimientos, noLeidos, resultado };
+    return { consulta, movimientos, noLeidos, resultado, marcaProcesadaHasta: marcaInicio };
   }
 
-  async function ejecutar() {
-    const ultima = envio.obtenerUltimaFechaProcesada ? envio.obtenerUltimaFechaProcesada() : null;
-    const desde = ultima ? fechaUnDiaAntes(ultima) : null;
-    return importarDesde(desde || new Date(ahora().getTime() - 2 * 24 * 60 * 60 * 1000));
+  function importarDesde(fecha) {
+    const marcaInicio = ahora().toISOString();
+    const desde = normalizarFechaEntrada(fecha);
+    // No saltarse lo pendiente: si la importación empieza después de la marca, la marca no se mueve.
+    const ultima = envio.obtenerUltimaFechaProcesada();
+    return procesarConsulta(desde, !ultima || desde <= new Date(ultima) ? marcaInicio : null);
+  }
+
+  function ejecutar() {
+    const marcaInicio = ahora();
+    const ultima = envio.obtenerUltimaFechaProcesada();
+    const desde = ultima ? fechaUnDiaAntes(ultima) : new Date(marcaInicio.getTime() - 2 * 24 * 60 * 60 * 1000);
+    return procesarConsulta(desde, marcaInicio.toISOString());
   }
 
   function instalar() {
-    const disparadores = (deps.disparadores && deps.disparadores.listar ? deps.disparadores.listar() : null) ||
-      (globalThis.ScriptApp && ScriptApp.getProjectTriggers && ScriptApp.getProjectTriggers()) || [];
-    const existentes = typeof disparadores.filter === "function"
-      ? disparadores.filter((t) => t.getHandlerFunction && t.getHandlerFunction() === "ejecutar")
-      : [];
-    if (deps.disparadores && deps.disparadores.eliminar) {
-      for (const t of existentes) deps.disparadores.eliminar(t);
-    } else if (globalThis.ScriptApp && ScriptApp.deleteTrigger) {
-      for (const t of existentes) ScriptApp.deleteTrigger(t);
+    for (const t of ScriptApp.getProjectTriggers()) {
+      if (t.getHandlerFunction() === "ejecutar") ScriptApp.deleteTrigger(t);
     }
-
-    if (deps.disparadores && deps.disparadores.crearMinutos) {
-      deps.disparadores.crearMinutos("ejecutar", 5);
-    } else {
-      ScriptApp.newTrigger("ejecutar").timeBased().everyMinutes(5).create();
-    }
-    logger.info(`Disparador ${NOMBRE_DISPARADOR} instalado cada 5 minutos.`);
+    ScriptApp.newTrigger("ejecutar").timeBased().everyMinutes(5).create();
+    logger.info("Disparador instalado cada 5 minutos.");
   }
 
   function anonimizarTexto(texto) {
-    return String(texto || "")
-      .replace(/(terminada en\s+)\d{4}/gi, "$1XXXX")
-      .replace(/(Estimado\/a:\s*)(.+)/gi, "$1[REDACTADO]");
+    let limpio = String(texto || "");
+    const saludo = limpio.match(/(?:Estimado(?:\/a|\(a\))?:?|Hola)\s+([^\n\r,:]+)/i);
+    if (saludo) {
+      const nombre = saludo[1].trim();
+      for (const parte of [nombre, ...nombre.split(/\s+/).filter((p) => p.length > 2)]) {
+        const escapada = parte.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+        limpio = limpio.replace(new RegExp(`(?<!\\p{L})${escapada}(?!\\p{L})`, "giu"), "[REDACTADO]");
+      }
+    }
+    return limpio
+      .replace(/(terminada\s+en\s*:?\s*)\d{4}/gi, "$1XXXX")
+      .replace(/((?:[*•]|x){2,}[\s-]*)\d{4}/gi, "$1XXXX")
+      .replace(/\d{6,}/g, "XXXXXX")
+      .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[CORREO]");
   }
 
+  // Registra el cuerpo anonimizado para verificar el formato real de getPlainBody (13.2 T2).
   function capturarEjemplo(idMensaje) {
     if (!idMensaje) throw new Error("Falta idMensaje");
-    const mensaje = gmail.obtenerMensaje ? gmail.obtenerMensaje(idMensaje) : null;
-    if (!mensaje) throw new Error("No se encontró el mensaje");
-    const datos = leerMensaje(mensaje);
-    const ejemplo = {
-      id: datos.id,
-      fecha: datos.fecha,
-      asunto: datos.asunto || "",
-      textoPlanoAnonimizado: anonimizarTexto(datos.textoPlano || ""),
-    };
-    logger.info(JSON.stringify(ejemplo, null, 2));
-    return ejemplo;
+    const texto = anonimizarTexto(gmail.leerMensaje({ id: idMensaje }).textoPlano);
+    logger.info(texto);
+    return texto;
   }
 
-  return {
-    NOMBRE_DISPARADOR,
-    CONSULTA_BAC,
-    construirConsulta,
-    anonimizarTexto,
-    importarDesde,
-    ejecutar,
-    instalar,
-    capturarEjemplo,
-  };
+  return { importarDesde, ejecutar, instalar, capturarEjemplo };
 }
 
-function decodificarBase64Url(valor) {
-  if (!valor) return "";
-  const base64 = valor.replace(/-/g, "+").replace(/_/g, "/");
-  const bytes = Utilities.base64Decode(base64);
+// El servicio avanzado de Gmail puede entregar body.data ya decodificado (bytes) o en base64url.
+function decodificarCuerpo(datos) {
+  const bytes = typeof datos === "string" ? Utilities.base64DecodeWebSafe(datos) : datos;
   return Utilities.newBlob(bytes).getDataAsString("UTF-8");
 }
 
 function extraerTextoPlano(payload) {
   if (!payload) return "";
   if (payload.mimeType === "text/plain" && payload.body && payload.body.data) {
-    return decodificarBase64Url(payload.body.data);
+    return decodificarCuerpo(payload.body.data);
   }
   const partes = payload.parts || [];
   for (const parte of partes) {
     const texto = extraerTextoPlano(parte);
     if (texto) return texto;
   }
-  if (payload.body && payload.body.data) return decodificarBase64Url(payload.body.data);
+  if (payload.body && payload.body.data) return decodificarCuerpo(payload.body.data);
   return "";
 }
 
@@ -225,11 +183,7 @@ function crearGmailAvanzado() {
     };
   }
 
-  function obtenerMensaje(id) {
-    return { id };
-  }
-
-  return { listarMensajes, leerMensaje, obtenerMensaje };
+  return { listarMensajes, leerMensaje };
 }
 
 function crearPropiedadesAppsScript() {
@@ -277,16 +231,5 @@ function capturarEjemplo(idMensaje) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = {
-    crearPrincipal,
-    crearGmailAvanzado,
-    crearPropiedadesAppsScript,
-    crearPrincipalAppsScript,
-    ejecutar,
-    importarDesde,
-    instalar,
-    capturarEjemplo,
-    extraerTextoPlano,
-    decodificarBase64Url,
-  };
+  module.exports = { crearPrincipal };
 }

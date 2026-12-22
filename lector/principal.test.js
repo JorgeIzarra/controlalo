@@ -1,134 +1,276 @@
+// Carga los tres archivos como lo hace Apps Script: un solo ámbito global, sin `module`.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { crearPrincipal } = require("./principal.js");
-const { crearEnvio } = require("./envio.js");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
 
-function crearPropiedades(inicial = {}) {
-  const datos = new Map(Object.entries(inicial));
-  return {
-    obtener(clave) {
-      return datos.has(clave) ? datos.get(clave) : null;
-    },
-    guardar(clave, valor) {
-      datos.set(clave, String(valor));
-    },
-  };
+const HORA = 60 * 60 * 1000;
+const DIA = 24 * HORA;
+const T0 = Date.parse("2026-05-18T12:00:00Z");
+const fixture = (nombre) => fs.readFileSync(path.join(__dirname, "fixtures", "bac", nombre), "utf8");
+const COMPRA = fixture("compra-tarjeta-presente.txt");
+const DESCONOCIDO = fixture("formato-desconocido.txt");
+const plano = (valor) => JSON.parse(JSON.stringify(valor));
+
+function mensaje(id, recibido = T0 - HORA, texto = COMPRA, asunto = "Transaccion Realizada") {
+  return { id, recibido, texto, asunto };
 }
 
-test("importarDesde usa la fecha dada y separa movimientos de no leídos", async () => {
-  const llamadas = [];
-  const fetch = async (url, opciones) => {
-    llamadas.push({ url, body: JSON.parse(opciones.body) });
-    return { ok: true, status: 200, json: async () => ({ recibidos: 1, rechazados: [] }) };
-  };
-  const envio = crearEnvio({
-    fetch,
-    propiedades: crearPropiedades({
-      CONTROLALO_API_BASE_URL: "https://api.ejemplo.test/api",
-      CONTROLALO_INGEST_KEY: "clave-prueba",
-    }),
-    reloj: () => new Date("2026-03-11T00:00:00.000Z"),
-  });
-  const gmail = {
-    buscar(consulta) {
-      assert.match(consulta, /after:2026\/03\/01/);
-      return [
-        {
-          getId: () => "m1",
-          getDate: () => new Date("2026-03-10T19:20:12Z"),
-          getSubject: () => "Transaccion Realizada",
-          getPlainBody: () => "texto bac",
-        },
-        {
-          getId: () => "m2",
-          getDate: () => new Date("2026-03-10T19:21:12Z"),
-          getSubject: () => "Transaccion Realizada",
-          getPlainBody: () => "texto raro",
-        },
-      ];
-    },
-  };
-  const principal = crearPrincipal({
-    gmail,
-    envio,
-    leerAvisoBac(texto) {
-      if (texto === "texto bac") {
+function entorno({ mensajes = [], responder } = {}) {
+  const e = { ahora: T0, mensajes, llamadas: [], logs: [], consultas: [], disparadores: [], props: new Map() };
+  e.props.set("CONTROLALO_API_BASE_URL", "https://x.test/api/");
+  e.props.set("CONTROLALO_INGEST_KEY", "clave-inventada");
+  e.responder = responder || ((ruta, cuerpo) => ({ codigo: 200, texto: JSON.stringify({ recibidos: cuerpo.length, rechazados: [] }) }));
+  const registrar = (...a) => e.logs.push(a.join(" "));
+  class Reloj extends Date {
+    constructor(...a) { super(...(a.length ? a : [e.ahora])); }
+  }
+  const contexto = vm.createContext({
+    Date: Reloj,
+    console: { info: registrar, log: registrar, warn: registrar, error: registrar },
+    Gmail: { Users: { Messages: {
+      list(_usuario, { q }) {
+        e.consultas.push(q);
+        e.ahora += e.duracionBusqueda || 0;
+        const despues = Number(q.match(/after:(\d+)/)[1]) * 1000;
+        return { messages: e.mensajes.filter((m) => m.recibido > despues).map((m) => ({ id: m.id })) };
+      },
+      get(_usuario, id) {
+        const m = e.mensajes.find((x) => x.id === id);
+        const bytes = Buffer.from(m.texto, "utf8");
+        const data = m.comoBytes ? [...bytes] : bytes.toString("base64url");
         return {
-          merchant: "RESTAURANTE EJEMPLO",
-          amount: 8.4,
-          currency: "USD",
-          cardLast4: "1234",
-          purchaseType: "Tarjeta Presente",
-          status: "Aprobada",
-          bankTimeText: "2026/03/10-13:20:05",
-        };
-      }
-      return null;
-    },
-    reloj: () => new Date("2026-03-11T00:00:00.000Z"),
-    logger: { info() {} },
-  });
-
-  const resultado = await principal.importarDesde("2026-03-01");
-
-  assert.equal(resultado.movimientos.length, 1);
-  assert.equal(resultado.noLeidos.length, 1);
-  assert.equal(resultado.noLeidos[0].id, "m2");
-  assert.deepStrictEqual(llamadas.map((c) => c.url), [
-    "https://api.ejemplo.test/api/ingest/no-leidos",
-    "https://api.ejemplo.test/api/ingest/bac",
-  ]);
-  assert.equal(llamadas[1].body[0].messageId, "m1");
-  assert.equal(llamadas[1].body[0].receivedAt, "2026-03-10T19:20:12.000Z");
-});
-
-test("ejecutar revisa desde un día antes de la última marca", async () => {
-  const consultas = [];
-  const envio = {
-    obtenerUltimaFechaProcesada() {
-      return "2026-03-10T12:00:00.000Z";
-    },
-    async procesarLote(arg) {
-      return arg;
-    },
-  };
-  const principal = crearPrincipal({
-    gmail: { buscar(consulta) { consultas.push(consulta); return []; } },
-    envio,
-    leerAvisoBac() { return null; },
-    reloj: () => new Date("2026-03-11T00:00:00.000Z"),
-    logger: { info() {} },
-  });
-
-  await principal.ejecutar();
-
-  assert.equal(consultas.length, 1);
-  assert.match(consultas[0], /after:2026\/03\/09/);
-});
-
-test("capturarEjemplo anonimiza nombre y tarjeta antes de registrar", () => {
-  let salida = "";
-  const principal = crearPrincipal({
-    gmail: {
-      obtenerMensaje(id) {
-        assert.equal(id, "abc123");
-        return {
-          getId: () => "abc123",
-          getDate: () => new Date("2026-03-10T19:20:12Z"),
-          getSubject: () => "Transaccion Realizada",
-          getPlainBody: () => "Estimado/a: NOMBRE REAL\nterminada en 9876\nUSD 1.00",
+          id,
+          internalDate: String(m.recibido),
+          payload: {
+            mimeType: "multipart/alternative",
+            headers: [{ name: "Subject", value: m.asunto }],
+            parts: [{ mimeType: "text/plain", body: { data } }],
+          },
         };
       },
+    } } },
+    Utilities: {
+      base64DecodeWebSafe: (s) => [...Buffer.from(s, "base64url")],
+      newBlob: (bytes) => ({ getDataAsString: () => Buffer.from(bytes).toString("utf8") }),
     },
-    envio: {},
-    leerAvisoBac() { return null; },
-    logger: { info(msg) { salida += String(msg); } },
+    UrlFetchApp: {
+      fetch(url, opciones) {
+        const cuerpo = JSON.parse(opciones.payload);
+        const ruta = url.replace("https://x.test/api", "");
+        e.llamadas.push({ url, ruta, opciones: plano(opciones), cuerpo });
+        const r = e.responder(ruta, cuerpo);
+        return { getResponseCode: () => r.codigo, getContentText: () => r.texto };
+      },
+    },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k) => (e.props.has(k) ? e.props.get(k) : null),
+        setProperty(k, v) {
+          if (Buffer.byteLength(v) > 9 * 1024) throw new Error("Argument too large: value");
+          e.props.set(k, v);
+        },
+      }),
+    },
+    ScriptApp: {
+      getProjectTriggers: () => [...e.disparadores],
+      deleteTrigger: (t) => { e.disparadores = e.disparadores.filter((x) => x !== t); },
+      newTrigger: (funcion) => ({ timeBased: () => ({ everyMinutes: (minutos) => ({
+        create: () => e.disparadores.push({ minutos, getHandlerFunction: () => funcion }),
+      }) }) }),
+    },
   });
+  for (const archivo of ["lector-bac.js", "envio.js", "principal.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, archivo), "utf8"), contexto, { filename: archivo });
+  }
+  e.gas = contexto;
+  e.marca = () => e.props.get("controlalo.ultimaFechaProcesada") ?? null;
+  e.enviados = (ruta) => e.llamadas.filter((l) => l.ruta === ruta).map((l) => l.cuerpo.map((x) => x.messageId || x.id));
+  return e;
+}
 
-  const ejemplo = principal.capturarEjemplo("abc123");
+const muchos = (n) => Array.from({ length: n }, (_, i) => mensaje(`m-${String(i).padStart(4, "0")}`));
+const falla = (rutaMala) => (ruta, cuerpo) =>
+  ruta === rutaMala
+    ? { codigo: 500, texto: '{"detail":"detalle-secreto"}' }
+    : { codigo: 200, texto: JSON.stringify({ recibidos: cuerpo.length }) };
 
-  assert.match(ejemplo.textoPlanoAnonimizado, /Estimado\/a: \[REDACTADO\]/);
-  assert.match(ejemplo.textoPlanoAnonimizado, /terminada en XXXX/);
-  assert.doesNotMatch(salida, /NOMBRE REAL/);
-  assert.doesNotMatch(salida, /9876/);
+test("ejecutar llama a UrlFetchApp con la forma de Apps Script", () => {
+  const e = entorno({ mensajes: [mensaje("m1")] });
+  e.gas.ejecutar();
+  assert.equal(e.llamadas.length, 1);
+  assert.equal(e.llamadas[0].url, "https://x.test/api/ingest/bac");
+  const { payload, ...opciones } = e.llamadas[0].opciones;
+  assert.deepStrictEqual(opciones, {
+    method: "post",
+    contentType: "application/json",
+    headers: { "X-Ingest-Key": "clave-inventada" },
+    muteHttpExceptions: true,
+  });
+  assert.deepStrictEqual(JSON.parse(payload), [{
+    messageId: "m1",
+    receivedAt: "2026-05-18T11:00:00.000Z",
+    merchant: "RESTAURANTE EJEMPLO",
+    amount: 8.4,
+    currency: "USD",
+    cardLast4: "1234",
+    purchaseType: "Tarjeta Presente",
+    status: "Aprobada",
+    bankTimeText: "2026/03/10-13:20:05",
+  }]);
+});
+
+test("el cuerpo se lee igual si body.data llega como bytes", () => {
+  const e = entorno({ mensajes: [{ ...mensaje("m1"), comoBytes: true }] });
+  e.gas.ejecutar();
+  assert.equal(e.llamadas[0].cuerpo[0].merchant, "RESTAURANTE EJEMPLO");
+});
+
+test("un aviso ilegible envía solo ID, fecha y asunto", () => {
+  const e = entorno({ mensajes: [mensaje("raro", T0 - HORA, DESCONOCIDO, "Asunto X")] });
+  e.gas.ejecutar();
+  assert.equal(e.llamadas[0].ruta, "/ingest/no-leidos");
+  assert.deepStrictEqual(e.llamadas[0].cuerpo, [{ id: "raro", fecha: "2026-05-18T11:00:00.000Z", asunto: "Asunto X" }]);
+});
+
+test("la marca es la hora de inicio, tomada antes de buscar", () => {
+  const e = entorno({ mensajes: [mensaje("m1")] });
+  e.duracionBusqueda = 60000;
+  e.gas.ejecutar();
+  assert.equal(e.marca(), new Date(T0).toISOString());
+});
+
+test("varios días sin compras nuevas: ninguna llamada después de la primera", () => {
+  const e = entorno({ mensajes: [mensaje("m1"), mensaje("raro", T0 - HORA, DESCONOCIDO)] });
+  for (let h = 0; h <= 24 * 6; h += 6) {
+    e.ahora = T0 + h * HORA;
+    e.gas.ejecutar();
+  }
+  assert.equal(e.llamadas.length, 2);
+  assert.equal(e.marca(), new Date(T0 + 6 * DIA).toISOString());
+});
+
+test("la búsqueda empieza un día antes de la marca, en segundos epoch", () => {
+  const e = entorno();
+  e.gas.ejecutar();
+  e.ahora = T0 + HORA;
+  e.gas.ejecutar();
+  assert.equal(e.consultas[1], `from:notificacion_pa@pa.bac.net subject:"Transaccion Realizada" after:${(T0 - DIA) / 1000}`);
+});
+
+test("importarDesde usa la medianoche de Panamá y avanza la marca", () => {
+  const e = entorno({ mensajes: [mensaje("viejo", Date.parse("2026-04-02T00:00:00Z"))] });
+  e.gas.importarDesde("2026-04-01");
+  assert.match(e.consultas[0], new RegExp(`after:${Date.parse("2026-04-01T05:00:00Z") / 1000}$`));
+  assert.deepStrictEqual(e.enviados("/ingest/bac"), [["viejo"]]);
+  assert.equal(e.marca(), new Date(T0).toISOString());
+});
+
+test("importarDesde posterior a la marca no la mueve", () => {
+  const e = entorno();
+  const vieja = "2026-05-01T00:00:00.000Z";
+  e.props.set("controlalo.ultimaFechaProcesada", vieja);
+  e.gas.importarDesde("2026-05-10");
+  assert.equal(e.marca(), vieja);
+});
+
+test("un fallo en el segundo lote no avanza la marca y solo se reenvía lo que faltó", () => {
+  const e = entorno({ mensajes: muchos(51) });
+  let n = 0;
+  const ok = e.responder;
+  e.responder = (ruta, cuerpo) => (++n === 2 ? { codigo: 500, texto: "" } : ok(ruta, cuerpo));
+  assert.throws(() => e.gas.ejecutar(), /500/);
+  assert.equal(e.marca(), null);
+  e.gas.ejecutar();
+  assert.deepStrictEqual(e.llamadas.map((l) => l.cuerpo.length), [50, 1, 1]);
+  assert.notEqual(e.marca(), null);
+});
+
+for (const [mala, buena] of [["/ingest/no-leidos", "/ingest/bac"], ["/ingest/bac", "/ingest/no-leidos"]]) {
+  test(`si falla ${mala}, igual se envía ${buena} y la marca no avanza`, () => {
+    const e = entorno({ mensajes: [mensaje("m1"), mensaje("raro", T0 - HORA, DESCONOCIDO)], responder: falla(mala) });
+    assert.throws(() => e.gas.ejecutar(), /500/);
+    assert.equal(e.enviados(buena).length, 1);
+    assert.equal(e.marca(), null);
+  });
+}
+
+test("un 200 sin JSON o sin recibidos cuenta como fallo", () => {
+  for (const texto of ["ok", "", "{}", "[]", '{"recibidos":"1"}']) {
+    const e = entorno({ mensajes: [mensaje("m1")], responder: () => ({ codigo: 200, texto }) });
+    assert.throws(() => e.gas.ejecutar(), /Respuesta inválida/, texto);
+    assert.equal(e.marca(), null);
+    assert.equal(e.props.get("controlalo.idsAceptados"), undefined);
+  }
+});
+
+test("un rechazado cuenta aparte y no se reenvía", () => {
+  const e = entorno({
+    mensajes: [mensaje("m1")],
+    responder: () => ({ codigo: 200, texto: '{"recibidos":0,"rechazados":[{}]}' }),
+  });
+  const { movimientos } = e.gas.ejecutar().resultado;
+  assert.equal(movimientos.enviados, 0);
+  assert.equal(movimientos.rechazados, 1);
+  e.gas.ejecutar();
+  assert.equal(e.llamadas.length, 1);
+});
+
+test("los IDs se guardan 3 días: a los 2 siguen, a los 4 se podan", () => {
+  const e = entorno();
+  const ejecutarEn = (dias, id) => {
+    e.ahora = T0 + dias * DIA;
+    e.mensajes = [mensaje(id, e.ahora - HORA)];
+    e.gas.ejecutar();
+  };
+  ejecutarEn(0, "dia0");
+  ejecutarEn(2, "dia2");
+  ejecutarEn(4, "dia4");
+  assert.deepStrictEqual(Object.keys(JSON.parse(e.props.get("controlalo.idsAceptados"))), ["dia2", "dia4"]);
+});
+
+test("más de 200 IDs caben en propiedades de 9 KB y al podar no quedan restos", () => {
+  const e = entorno({ mensajes: muchos(450) });
+  e.gas.ejecutar();
+  const trozos = () => [...e.props].filter(([k, v]) => k.startsWith("controlalo.idsAceptados") && v);
+  assert.ok(trozos().length > 1);
+  e.gas.ejecutar();
+  assert.equal(e.llamadas.length, 9);
+  e.ahora = T0 + 4 * DIA;
+  e.mensajes = [mensaje("nuevo", e.ahora - HORA)];
+  e.gas.ejecutar();
+  assert.equal(trozos().length, 1);
+  assert.deepStrictEqual(Object.keys(JSON.parse(trozos()[0][1])), ["nuevo"]);
+});
+
+test("los logs nunca llevan cuerpo, comercio, ID, asunto, clave ni detalle de la API", () => {
+  const prohibido = /RESTAURANTE|APELLIDO|8\.40|secretoId|AsuntoPrivado|clave-inventada|detalle-secreto|Detalles del/;
+  const lista = () => [mensaje("secretoId1"), mensaje("secretoId2", T0 - HORA, DESCONOCIDO, "AsuntoPrivado")];
+  const rechazo = () => ({ codigo: 200, texto: '{"recibidos":0,"rechazados":[{"motivo":"detalle-secreto"}]}' });
+  for (const responder of [undefined, rechazo, falla("/ingest/bac")]) {
+    const e = entorno({ mensajes: lista(), responder });
+    let error = "";
+    try { e.gas.ejecutar(); } catch (x) { error = x.message; }
+    assert.doesNotMatch(e.logs.join("\n") + error, prohibido);
+  }
+});
+
+test("instalar deja un único disparador cada 5 minutos", () => {
+  const e = entorno();
+  e.gas.instalar();
+  e.gas.instalar();
+  assert.deepStrictEqual(e.disparadores.map((d) => [d.getHandlerFunction(), d.minutos]), [["ejecutar", 5]]);
+});
+
+test("capturarEjemplo registra el cuerpo sin nombre, tarjeta ni ID", () => {
+  const texto = `${COMPRA.replace("NOMBRE APELLIDO EJEMPLO", "ZUTANA PERENCEJA")}\nGracias, Perenceja. Zutana  Perenceja\ntarjeta terminada en: 9876\n****9876 ************9876\nalguien@ejemplo.test`;
+  const e = entorno({ mensajes: [mensaje("idPrivado", T0, texto)] });
+  const salida = e.gas.capturarEjemplo("idPrivado");
+  assert.deepStrictEqual(e.logs, [salida]);
+  assert.doesNotMatch(salida, /zutana|perenceja|1234|9876|idPrivado|alguien@/i);
+  assert.match(salida, /RESTAURANTE EJEMPLO/);
+  assert.match(salida, /terminada en\nXXXX/);
+  assert.match(salida, /terminada en: XXXX/);
+  assert.match(salida, /\*\*\*\*XXXX/);
 });
