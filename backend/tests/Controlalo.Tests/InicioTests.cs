@@ -126,6 +126,22 @@ public class InicioTests
     }
 
     [Fact]
+    public void RegistrosVigentesConservaLosSinLimite()
+    {
+        Presupuesto[] presupuestos =
+        [
+            new(null, 300m, new(2026, 1, 1)),
+            new(null, null, Marzo),
+            new(1, 50m, new(2026, 2, 1)),
+            new(1, 60m, new(2026, 4, 1)),
+        ];
+
+        Assert.Equal(
+            [new(null, null, Marzo), new(1, 50m, new(2026, 2, 1))],
+            Inicio.RegistrosVigentes(presupuestos, Marzo));
+    }
+
+    [Fact]
     public void RigeElPresupuestoMasRecienteHastaElMes()
     {
         Presupuesto[] presupuestos =

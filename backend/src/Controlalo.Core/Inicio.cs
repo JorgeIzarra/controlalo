@@ -46,13 +46,19 @@ public static class Inicio
     /// <summary>Monto que rige cada presupuesto en el mes (9.3). La clave 0 es el global; los "sin límite" no salen.</summary>
     public static IReadOnlyDictionary<int, decimal> Vigentes(IEnumerable<Presupuesto> presupuestos, DateOnly mes)
     {
+        return RegistrosVigentes(presupuestos, mes)
+            .Where(p => p.MontoMensual is not null)
+            .ToDictionary(p => p.CategoriaId ?? Global, p => p.MontoMensual!.Value);
+    }
+
+    /// <summary>El registro que rige cada presupuesto en el mes, incluidos los "sin límite".</summary>
+    public static IEnumerable<Presupuesto> RegistrosVigentes(IEnumerable<Presupuesto> presupuestos, DateOnly mes)
+    {
         var siguiente = new DateOnly(mes.Year, mes.Month, 1).AddMonths(1);
         return presupuestos
             .Where(p => p.VigenteDesde < siguiente)
-            .GroupBy(p => p.CategoriaId ?? Global)
-            .Select(g => (g.Key, g.MaxBy(p => p.VigenteDesde)!.MontoMensual))
-            .Where(p => p.MontoMensual is not null)
-            .ToDictionary(p => p.Key, p => p.MontoMensual!.Value);
+            .GroupBy(p => p.CategoriaId)
+            .Select(g => g.MaxBy(p => p.VigenteDesde)!);
     }
 
     /// <summary>Clave del presupuesto global en <see cref="Vigentes"/>; los Id de categoría empiezan en 1.</summary>

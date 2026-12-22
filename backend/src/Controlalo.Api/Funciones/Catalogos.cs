@@ -85,11 +85,9 @@ public class FuncionesPresupuestos(ControlaloDb db)
         var mes = req.Query["mes"].ToString() is { Length: > 0 } texto
             ? Http.Mes(texto)
             : MesPanama.De(DateTimeOffset.UtcNow);
-        var registros = await db.Presupuestos.AsNoTracking()
-            .Where(p => p.VigenteDesde <= mes).ToListAsync(req.HttpContext.RequestAborted);
-        await req.Responder(registros
-            .GroupBy(p => p.CategoriaId)
-            .Select(g => g.MaxBy(p => p.VigenteDesde)!)
+        var registros = await db.Presupuestos.AsNoTracking().ToListAsync(req.HttpContext.RequestAborted);
+        await req.Responder(Inicio
+            .RegistrosVigentes(registros.Select(p => new Presupuesto(p.CategoriaId, p.MontoMensual, p.VigenteDesde)), mes)
             .OrderBy(p => p.CategoriaId)
             .Select(p => new { p.CategoriaId, p.MontoMensual, VigenteDesde = p.VigenteDesde.ToString("yyyy-MM") }));
     }
