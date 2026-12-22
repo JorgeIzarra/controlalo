@@ -24,6 +24,23 @@ test('Luhn y marcas de tiempo', () => {
   assert.equal(reglas('1700000' + '000009', []).length, 0); // pasa Luhn, pero es una marca de tiempo
 });
 
+test('Luhn: tarjeta sola, entre comillas, tras =, agrupada y con otro grupo delante', () => {
+  const n = tarjeta.join('');
+  const n19 = ['4111', '1111', '1111', '1111', '110'];
+  for (const texto of [
+    n,
+    `"${n}"`,
+    `n=${n}`,
+    tarjeta.join(' '),
+    tarjeta.join('-'),
+    tarjeta.join('\u00A0'),
+    n19.join(' '),
+    `2026 ${tarjeta.join(' ')}`,
+  ]) {
+    assert.equal(reglas(texto, []).length, 1, JSON.stringify(texto));
+  }
+});
+
 test('prefijos de claves', () => {
   assert.equal(reglas('ghp_' + 'a1B2'.repeat(9), []).length, 1);
   assert.equal(reglas('task-de-ejemplo', []).length, 0);
@@ -132,6 +149,28 @@ test('permitidas: el hash silencia el hallazgo, pero el resto de cada línea se 
   const { codigo, salida } = r.correr();
   assert.equal(codigo, 1);
   assert.match(salida, /filtraciones-permitidas\.txt:2 {2}\[lista privada\]/);
+});
+
+test('build web: un hash en el nombre de un chunk no es una tarjeta', (t) => {
+  const r = repo(t);
+  r.escribir(`app/dist/assets/_layout-9x${numero}z7q2.js`, 'console.log(1);\n');
+  r.escribir(`app/dist/assets/entry-${numero}x9k2.js`, 'console.log(2);\n');
+  r.escribir(`app/dist/assets/entry-x9k2${numero}.js`, 'console.log(3);\n');
+  assert.equal(r.correr().codigo, 0);
+});
+
+test('build web: un hash hexadecimal largo en JS minificado no es una tarjeta', (t) => {
+  const r = repo(t);
+  r.escribir('app/dist/a.js', `var h="9c8b7a6f5e4d${numero}ab12cd34ef56";\n`);
+  assert.equal(r.correr().codigo, 0);
+});
+
+test('build web: una tarjeta real entre comillas sí se detecta', (t) => {
+  for (const texto of [`var n="${numero}";`, `var n="${tarjeta.join(' ')}";`]) {
+    const r = repo(t);
+    r.escribir('app/dist/a.js', `${texto}\n`);
+    assert.equal(r.correr().codigo, 1, texto);
+  }
 });
 
 test('decimales: solo se ignoran en el build web', (t) => {
