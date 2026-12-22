@@ -69,6 +69,6 @@ Genera otra, actualiza `MCP_KEY` en la Function App, y quita y vuelve a agregar 
 Con la API local en marcha (`func start`, con `MCP_KEY` en `local.settings.json`):
 
 ```sh
-npx @modelcontextprotocol/inspector --cli http://localhost:7071/api/mcp --transport http \
+npx -y @modelcontextprotocol/inspector@latest --cli http://localhost:7071/api/mcp --transport http \
   --header "Authorization: Bearer $MCP_KEY" --method tools/list
 ```

@@ -117,6 +117,7 @@ public class McpTests
     [Theory]
     [InlineData("top_comercios", """{"desde":"2025-04","hasta":"2026-03","limite":20}""")]
     [InlineData("buscar_movimientos", """{"desde":"2025-03-21","hasta":"2026-03-20","limite":50}""")]
+    [InlineData("buscar_movimientos", """{"hasta":"2025-02-28"}""")]
     [InlineData("gastos_recurrentes", """{"meses":12}""")]
     public async Task Los_limites_exactos_se_aceptan(string herramienta, string argumentos)
     {

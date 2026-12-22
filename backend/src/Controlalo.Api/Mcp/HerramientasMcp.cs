@@ -99,7 +99,8 @@ public class HerramientasMcp(ControlaloDb db, TimeProvider reloj)
         ExigirLimite(limite, MaximoMovimientos);
         var fin = hasta is null ? DateOnly.FromDateTime(MesPanama.HoraLocal(reloj.GetUtcNow()).DateTime) : Dia(hasta);
         var inicio = desde is null ? fin.AddMonths(-MaximoMeses).AddDays(1) : Dia(desde);
-        ExigirRango(inicio, fin);
+        // Sin desde, el rango ya es de 12 meses; validarlo fallaría si hasta es un 28 de febrero.
+        if (desde is not null) ExigirRango(inicio, fin);
 
         var nombres = await Categorias(ct);
         var consulta = Entre(inicio, fin.AddDays(1));
