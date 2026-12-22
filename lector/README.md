@@ -14,7 +14,9 @@ Apps Script que cada 5 minutos lee los avisos del BAC en Gmail y los envía a la
 
 ### clasp (opcional)
 
-En lugar de copiar a mano: `npm i -g @google/clasp`, `clasp login` y, dentro de `lector/`, `clasp clone <scriptId>` (o `clasp create`) y `clasp push`. `.claspignore` deja fuera las pruebas y los ejemplos.
+En lugar de copiar a mano: `npm i -g @google/clasp`, `clasp login` y, dentro de `lector/`, `clasp clone <scriptId>` (o `clasp create`) y `clasp push`. `.claspignore` deja fuera las pruebas y los ejemplos. Antes hay que activar la API de Apps Script en [la configuración de tu cuenta](https://script.google.com/home/usersettings).
+
+`clasp clone` y `clasp create` pueden sobrescribir `appsscript.json` con el del proyecto remoto, y `clasp push` quitaría el servicio de Gmail y los permisos. Antes de subir, revisa `git diff appsscript.json` y, si cambió, recupéralo con `git checkout -- appsscript.json`.
 
 ## Importar el historial
 

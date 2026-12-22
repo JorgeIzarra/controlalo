@@ -7,9 +7,14 @@ function anonimizarTexto(texto, idMensaje) {
   let limpio = String(texto || "").normalize("NFC");
   const saludo = limpio.match(/^[^\S\n]*(?:[*_>]+[^\S\n]*)*Estimad(?:o\/a|a\/o|o\(a\)|o|a)(?!\p{L})(?:[^\S\n]|[*_:])*([^\n]*)/imu);
   const nombre = saludo ? saludo[1].replace(/[*_\s,:.!]+$/, "") : "";
-  const palabras = (nombre.match(/[\p{L}\p{M}]+/gu) || [])
-    .filter((p) => p.length > 1 && !PARTICULAS.has(p.toLowerCase()) && !GENERICOS.has(p.toLowerCase()));
-  if (palabras.length < 2) throw new Error("No se reconoce el saludo con el nombre; no se registra el texto.");
+  const todas = nombre.match(/[\p{L}\p{M}]+/gu) || [];
+  const palabras = todas.filter((p) => p.length > 1 && !PARTICULAS.has(p.toLowerCase()));
+  // Solo se acepta lo que tiene forma de nombre: una frase tras el saludo dejaría el nombre real sin tapar.
+  const esNombre = /^[\p{L}\p{M} ,.'’-]+$/u.test(nombre)
+    && !todas.some((p) => GENERICOS.has(p.toLowerCase()))
+    && palabras.every((p) => /^\p{Lu}/u.test(p))
+    && palabras.length >= 2 && palabras.length <= 6;
+  if (!esNombre) throw new Error("No se reconoce el saludo con el nombre; no se registra el texto.");
 
   limpio = limpio.replace(/(?:https?:\/\/|www\.)\S+/gi, "[URL]");
   if (idMensaje) limpio = limpio.split(idMensaje).join("[ID]");

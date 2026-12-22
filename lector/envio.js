@@ -201,7 +201,6 @@ function crearEnvio(deps) {
 
     if (marcaProcesadaHasta) guardarUltimaFechaProcesada(marcaProcesadaHasta);
     const llamadoApi = resultadoMovimientos.lotes + resultadoNoLeidos.lotes > 0;
-    if (!llamadoApi) logger.info("No hay IDs nuevos; no se llama a la API.");
     return { llamadoApi, movimientos: resultadoMovimientos, noLeidos: resultadoNoLeidos };
   }
 

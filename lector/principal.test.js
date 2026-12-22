@@ -380,6 +380,9 @@ const sinSaludo = [
   ["saludo sin nombre en su línea", `Estimado/a:\n\n${NOMBRE}`],
   ["saludo genérico", `Estimado cliente:\nTitular: ${NOMBRE}`],
   ["saludo en plural", `Estimados señores\nTitular: ${NOMBRE}`],
+  ["frase tras saludo genérico", `Estimado cliente, se acaba de realizar una compra\nTitular: ${NOMBRE}`],
+  ["frase tras saludo vacío", `Estimado/a, su compra fue aprobada\nTitular: ${NOMBRE}`],
+  ["saludo genérico con marca", `Estimado Cliente BAC\nTitular: ${NOMBRE}`],
 ];
 
 for (const [caso, texto] of sinSaludo) {
