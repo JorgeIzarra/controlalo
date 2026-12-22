@@ -22,7 +22,7 @@ Como máximo 4 workers a la vez. Oleadas del PRD (13.2): T1 → T2, T3, T5, T6 �
 
 Cada spec es autocontenida e incluye:
 1. La tarea: `T<n>` y la sección del PRD que hay que leer.
-2. Las rutas que puede editar y la rama: `t<n>-<nombre>`, con `--worktree new-child --name t<n>-<nombre>`.
+2. Las rutas que puede editar y la rama `t<n>-<nombre>`. Crea antes el worktree con `orca worktree create --repo path:<repo> --name t<n>-<nombre> --branch t<n>-<nombre> --base-branch main --no-parent` y arranca el worker con `--worktree path:<ruta>`. Así la rama no lleva tu usuario como prefijo, y además OpenCode solo acepta `--model` en un worktree que ya existe.
 3. "Carga y sigue `.claude/skills/entregar-tarea-controlalo/SKILL.md`". Si el agente no carga skills, que lea ese archivo directamente.
 4. La evidencia del PRD que demuestra que terminó.
 5. "Sin atribución en commits, código ni documentos; no hagas push".
