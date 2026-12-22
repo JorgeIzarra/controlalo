@@ -123,6 +123,45 @@ public class FuncionesReglas(ControlaloDb db)
     public async Task Crear([HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "reglas")] HttpRequest req)
     {
         var ct = req.HttpContext.RequestAborted;
+        var (regla, aplicar) = await LeerRegla(req, ct);
+        if (aplicar) await AplicarAExistentes(regla, ct);
+        db.Reglas.Add(regla);
+        await db.SaveChangesAsync(ct); // la regla y sus cambios, juntos
+        await req.Responder(regla, 201);
+    }
+
+    /// <summary>Lo que cambiaría al crear la regla y aplicarla a los existentes; no guarda nada.</summary>
+    [Function("VistaPreviaRegla")]
+    public async Task VistaPrevia(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "reglas/vista-previa")] HttpRequest req)
+    {
+        var ct = req.HttpContext.RequestAborted;
+        var (regla, _) = await LeerRegla(req, ct);
+        var cambios = (await Efecto(regla, ct))
+            .Where(e => e.Despues != new Clasificacion(e.Fila.Tipo, e.Fila.MotivoExclusion, e.Fila.CategoriaId, e.Fila.PorRevisar))
+            .OrderByDescending(e => e.Fila.FechaUtc).ThenByDescending(e => e.Fila.Id)
+            .ToList();
+        await req.Responder(new
+        {
+            total = cambios.Count,
+            manualesSinTocar = await Coincidentes(regla).CountAsync(m => m.ClasificacionManual, ct),
+            cambios = cambios.Take(50).Select(e => new
+            {
+                e.Fila.Id,
+                e.Fila.FechaUtc,
+                e.Fila.Comercio,
+                e.Fila.Monto,
+                tipoAntes = e.Fila.Tipo,
+                categoriaIdAntes = e.Fila.CategoriaId,
+                tipoDespues = e.Despues.Tipo,
+                categoriaIdDespues = e.Despues.CategoriaId,
+                motivoExclusionDespues = e.Despues.MotivoExclusion,
+            }),
+        });
+    }
+
+    private async Task<(FilaRegla Regla, bool AplicarAExistentes)> LeerRegla(HttpRequest req, CancellationToken ct)
+    {
         var datos = await req.Leer<DatosRegla>();
         var patron = Comercios.Normalizar(datos.Patron ?? "");
         if (patron.Length is 0 or > 200) throw new Fallo(400, "El patrón debe tener entre 1 y 200 caracteres.");
@@ -143,10 +182,7 @@ public class FuncionesReglas(ControlaloDb db)
             if (regla.MotivoExclusion.Length > 100) throw new Fallo(400, "El motivo admite como máximo 100 caracteres.");
         }
 
-        if (datos.AplicarAExistentes == true) await AplicarAExistentes(regla, ct);
-        db.Reglas.Add(regla);
-        await db.SaveChangesAsync(ct); // la regla y sus cambios, juntos
-        await req.Responder(regla, 201);
+        return (regla, datos.AplicarAExistentes == true);
     }
 
     [Function("BorrarRegla")]
@@ -159,17 +195,23 @@ public class FuncionesReglas(ControlaloDb db)
         await req.SinContenido();
     }
 
+    private IQueryable<FilaMovimiento> Coincidentes(FilaRegla regla) =>
+        regla.TipoCoincidencia == TipoCoincidencia.Exacto
+            ? db.Movimientos.Where(m => m.ComercioNormalizado == regla.Patron)
+            : db.Movimientos.Where(m => m.ComercioNormalizado.Contains(regla.Patron));
+
     /// <summary>Solo lo que coincide con la regla nueva y no se cambió a mano; decide Core con todas las reglas.</summary>
-    private async Task AplicarAExistentes(FilaRegla nueva, CancellationToken ct)
+    private async Task<List<(FilaMovimiento Fila, Clasificacion Despues)>> Efecto(FilaRegla nueva, CancellationToken ct)
     {
         var reglas = (await db.Reglas.AsNoTracking().ToListAsync(ct)).Append(nueva).Select(r => r.ARegla()).ToList();
-        var consulta = db.Movimientos.Where(m => !m.ClasificacionManual);
-        consulta = nueva.TipoCoincidencia == TipoCoincidencia.Exacto
-            ? consulta.Where(m => m.ComercioNormalizado == nueva.Patron)
-            : consulta.Where(m => m.ComercioNormalizado.Contains(nueva.Patron));
-        foreach (var m in await consulta.ToListAsync(ct))
+        var filas = await Coincidentes(nueva).Where(m => !m.ClasificacionManual).ToListAsync(ct);
+        return filas.Select(m => (m, Clasificador.Clasificar(m.Comercio, m.Moneda, m.EstadoBanco, reglas))).ToList();
+    }
+
+    private async Task AplicarAExistentes(FilaRegla nueva, CancellationToken ct)
+    {
+        foreach (var (m, c) in await Efecto(nueva, ct))
         {
-            var c = Clasificador.Clasificar(m.Comercio, m.Moneda, m.EstadoBanco, reglas);
             (m.Tipo, m.MotivoExclusion, m.CategoriaId, m.PorRevisar) = (c.Tipo, c.MotivoExclusion, c.CategoriaId, c.PorRevisar);
             m.ActualizadoUtc = DateTimeOffset.UtcNow;
         }

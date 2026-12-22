@@ -52,6 +52,53 @@ public class IntegracionTests
             antes.GetProperty("restante").GetDecimal(), antes.GetProperty("porcentajeUsado").GetDecimal()));
     }
 
+    [Fact]
+    public async Task La_vista_previa_de_una_regla_muestra_los_cambios_sin_escribir_y_respeta_los_manuales()
+    {
+        await using var api = ApiDePrueba.ConContenedores();
+        // 52 cambiarían (tope de 50), uno ya está cambiado a mano y otro no coincide.
+        foreach (var lote in Enumerable.Range(1, 52)
+            .Select(i => Compra($"p{i}", "PANADERIA LUNA", recibido: $"2026-03-01T12:{i:00}:00Z")).Chunk(50))
+            await Ingerir(api, lote);
+        await Ingerir(api, Compra("manual", "PANADERIA SOL", recibido: "2026-03-02T12:00:00Z"), Compra("otro", "FERRETERIA"));
+        var sol = (await Movimientos(api, "?q=SOL")).Single();
+        await api.Usuario(Patch, $"/api/movimientos/{Id(sol)}", new { categoriaId = 5 });
+        var antes = await Foto(api);
+
+        var r = await api.Usuario(Post, "/api/reglas/vista-previa",
+            new { patron = "panadería", tipoCoincidencia = "Contiene", accion = "Categoria", categoriaId = 1, aplicarAExistentes = true });
+
+        Assert.Equal((52, 1), (r.GetProperty("total").GetInt32(), r.GetProperty("manualesSinTocar").GetInt32()));
+        var cambios = r.GetProperty("cambios").EnumerateArray().ToList();
+        Assert.Equal(50, cambios.Count);
+        var fechas = cambios.Select(c => c.GetProperty("fechaUtc").GetDateTimeOffset()).ToList();
+        Assert.Equal(fechas.OrderDescending(), fechas);
+        Assert.Equal(new DateTimeOffset(2026, 3, 1, 12, 52, 0, TimeSpan.Zero), fechas[0]);
+        Assert.Equal(("Gasto", 10, "Gasto", 1), (Texto(cambios[0], "tipoAntes"), cambios[0].GetProperty("categoriaIdAntes").GetInt32(),
+            Texto(cambios[0], "tipoDespues"), cambios[0].GetProperty("categoriaIdDespues").GetInt32()));
+        Assert.Equal(JsonValueKind.Null, cambios[0].GetProperty("motivoExclusionDespues").ValueKind);
+
+        var excluir = await api.Usuario(Post, "/api/reglas/vista-previa",
+            new { patron = "FERRETERIA", tipoCoincidencia = "Exacto", accion = "Excluir", motivoExclusion = "Pago propio" });
+        var cambio = Assert.Single(excluir.GetProperty("cambios").EnumerateArray());
+        Assert.Equal(("Excluido", "Pago propio"), (Texto(cambio, "tipoDespues"), Texto(cambio, "motivoExclusionDespues")));
+        Assert.Equal(JsonValueKind.Null, cambio.GetProperty("categoriaIdDespues").ValueKind);
+
+        Assert.Equal(antes, await Foto(api));
+
+        await api.Usuario(Post, "/api/reglas/vista-previa",
+            new { patron = " ", tipoCoincidencia = "Contiene", accion = "Categoria", categoriaId = 1 }, HttpStatusCode.BadRequest);
+        var sinToken = await api.Pedir(Post, "/api/reglas/vista-previa",
+            new { patron = "x", tipoCoincidencia = "Contiene", accion = "Excluir" });
+        Assert.Equal(HttpStatusCode.Unauthorized, sinToken.StatusCode);
+    }
+
+    private static Task<string> Foto(ApiDePrueba api) => api.Base(async db => JsonSerializer.Serialize(new
+    {
+        Movimientos = await db.Movimientos.AsNoTracking().OrderBy(m => m.Id).ToListAsync(),
+        Reglas = await db.Reglas.AsNoTracking().OrderBy(r => r.Id).ToListAsync(),
+    }));
+
     private static async Task<JsonElement> Ingerir(ApiDePrueba api, params object[] lote)
     {
         var r = await api.Pedir(Post, "/api/ingest/bac", lote, clave: ApiDePrueba.Clave);
