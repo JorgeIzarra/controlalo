@@ -19,7 +19,7 @@ Azure for Students limita las regiones disponibles y puede bloquear algunas por 
 1. Inicia sesión: `az login`.
 2. Consulta las regiones disponibles para tu suscripción: `az policy assignment list --disable-scope-strict-match --query "[?name.contains(@, 'sys.regionrestriction')].parameters.listOfAllowedLocations.value | []" -o tsv` (si no hay política, no devolverá nada).
 3. Confirma que la región elegida soporta los recursos del despliegue (Flex Consumption y SQL free offer tienen disponibilidad regional distinta). Revisa el portal al crear un recurso de prueba o usa `az functionapp list-flexconsumption-locations -o table` y `az account list-locations -o table`.
-4. Pasa la región en `location`. En la suscripción de este proyecto se usó `spaincentral` (Chile no tiene Flex Consumption).
+4. Pasa la región en `location`. En la suscripción de este proyecto se usó `germanywestcentral`: Chile no tiene Flex Consumption y, de las regiones permitidas, solo Alemania acepta la oferta gratuita de SQL (D-20). Para comprobarlo en otra región, busca `supportedFreeLimitExhaustionBehaviors` en `az rest --method get --url "https://management.azure.com/subscriptions/<id>/providers/Microsoft.Sql/locations/<region>/capabilities?api-version=2023-08-01&include=supportedEditions"`.
 5. Una suscripción nueva no tiene registrados los proveedores. Regístralos una vez (es gratis y no crea recursos):
 
 ```powershell
@@ -38,7 +38,7 @@ Copia `infra/main.parameters.example.json` a `infra/main.parameters.json` (git y
 
 ```powershell
 az login
-az group create --name rg-controlalo --location spaincentral
+az group create --name rg-controlalo --location germanywestcentral
 az deployment group create `
   --resource-group rg-controlalo `
   --template-file infra/main.bicep `
