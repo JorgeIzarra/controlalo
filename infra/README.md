@@ -47,6 +47,17 @@ az deployment group create `
 
 `INGEST_KEY` y `MCP_KEY` no están en el archivo de ejemplo: `az` los pide al desplegar, así nunca se despliega una clave que está en el repo.
 
+### Comprobar los roles de Storage
+
+Si se borra el grupo de recursos y se vuelve a crear con los mismos nombres, ARM puede dar por creados los roles de Storage de la Function sin crearlos, porque sus nombres son deterministas (D-20). Entonces `func azure functionapp publish` falla con 403. Antes de publicar, comprueba que salgan tres roles:
+
+```bash
+export MSYS_NO_PATHCONV=1  # en Git Bash, para que no convierta las rutas /subscriptions/...
+az role assignment list --scope $(az storage account show -n <cuenta-de-la-function> --query id -o tsv) --query "[].roleDefinitionName" -o tsv
+```
+
+Si faltan, créalos con `az role assignment create --name <nombre-que-usa-Bicep> ...`. Los nombres aparecen en `az deployment operation group list -g rg-controlalo -n main`.
+
 ### Publicar la web
 
 El sitio estático no se puede activar desde ARM; se activa una vez con la CLI. Cambia `<cuenta-web>` por `webStorageAccountName`:
