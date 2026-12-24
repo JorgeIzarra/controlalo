@@ -158,6 +158,11 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
       }
     }
     siteConfig: {
+      // En Azure el host responde el preflight OPTIONS sin llegar a la API, así que
+      // CORS va aquí; la API lo sigue haciendo solo en local (func start).
+      cors: {
+        allowedOrigins: split(allowedOrigins, ',')
+      }
       appSettings: [
         {
           name: 'AzureWebJobsStorage__accountName'
