@@ -4,7 +4,7 @@ Define la infraestructura de Controlalo con Bicep. No despliega nada automática
 
 ## Recursos
 
-- Azure SQL Database con la oferta gratuita (`useFreeLimit=true`, `freeLimitExhaustionBehavior=AutoPause`, `minCapacity=0.5`, `autoPauseDelay=15`, `requestedBackupStorageRedundancy=Local`) y administrador de Microsoft Entra.
+- Azure SQL Database, en `sqlLocation` (por defecto la misma región). Con `sqlGratis=false` usa el plan Basic de pago fijo, para regiones sin la oferta gratuita o que no aceptan servidores nuevos (D-20). Con `sqlGratis=true`, la oferta gratuita (`useFreeLimit=true`, `freeLimitExhaustionBehavior=AutoPause`, `minCapacity=0.5`, `autoPauseDelay=15`, `requestedBackupStorageRedundancy=Local`) y administrador de Microsoft Entra.
 - Function App en plan Flex Consumption (`FC1`) con .NET 10 aislado (`dotnet-isolated` 10.0) e identidad administrada asignada por el sistema.
 - Cuenta de almacenamiento para la Function. La tabla del búfer (`bufer`) no se declara aquí: la API la crea sola (D-13).
 - Cuenta de almacenamiento para la web (sitio estático de Storage). Static Web Apps no existe en las regiones que permite Azure for Students (D-20).

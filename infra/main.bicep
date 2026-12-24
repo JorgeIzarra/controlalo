@@ -1,5 +1,9 @@
 param location string
 param sqlServerName string
+// La región de SQL puede ser otra si la de la Function no acepta servidores SQL (D-20).
+param sqlLocation string = location
+// false: SQL Basic de pago fijo, para regiones sin la oferta gratuita (D-20).
+param sqlGratis bool = true
 param sqlDatabaseName string = 'controlalo'
 param sqlAdminObjectId string
 param sqlAdminLogin string
@@ -57,7 +61,7 @@ resource deploymentContainer 'Microsoft.Storage/storageAccounts/blobServices/con
 
 resource sqlServer 'Microsoft.Sql/servers@2023-08-01' = {
   name: sqlServerName
-  location: location
+  location: sqlLocation
   properties: {
     minimalTlsVersion: '1.2'
     publicNetworkAccess: 'Enabled'
@@ -88,19 +92,25 @@ resource sqlAllowAzure 'Microsoft.Sql/servers/firewallRules@2023-08-01' = {
 resource sqlDatabase 'Microsoft.Sql/servers/databases@2023-08-01' = {
   parent: sqlServer
   name: sqlDatabaseName
-  location: location
-  sku: {
+  location: sqlLocation
+  sku: sqlGratis ? {
     name: 'GP_S_Gen5'
     tier: 'GeneralPurpose'
     family: 'Gen5'
     capacity: 2
+  } : {
+    name: 'Basic'
+    tier: 'Basic'
   }
-  properties: {
+  properties: sqlGratis ? {
     minCapacity: json('0.5')
     autoPauseDelay: 15
     maxSizeBytes: 34359738368
     useFreeLimit: true
     freeLimitExhaustionBehavior: 'AutoPause'
+    requestedBackupStorageRedundancy: 'Local'
+  } : {
+    maxSizeBytes: 2147483648
     requestedBackupStorageRedundancy: 'Local'
   }
 }
