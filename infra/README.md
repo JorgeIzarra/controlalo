@@ -70,7 +70,7 @@ La app web es de una sola página (`web.output: single`), por eso el documento 4
 
 ```powershell
 cd app
-$env:EXPO_PUBLIC_API_URL = "https://<nombre-de-la-function>.azurewebsites.net/api"
+$env:EXPO_PUBLIC_API_URL = "https://<nombre-de-la-function>.azurewebsites.net"  # sin /api: la app lo añade
 $env:EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = "<client-id-web>.apps.googleusercontent.com"
 npx expo export -p web
 az storage blob upload-batch --account-name <cuenta-web> --destination '$web' --source dist --overwrite
