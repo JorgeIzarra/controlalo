@@ -6,8 +6,7 @@ param sqlAdminLogin string
 param sqlAdminPrincipalType string = 'User'
 param functionAppName string
 param storageAccountName string
-param staticWebAppName string
-param staticWebAppLocation string = 'centralus'
+param webStorageAccountName string
 param budgetName string = 'controlalo-presupuesto'
 param budgetContactEmail string
 param budgetStartDate string = utcNow('yyyy-MM-01')
@@ -217,14 +216,21 @@ resource functionStorageTableRole 'Microsoft.Authorization/roleAssignments@2022-
   }
 }
 
-resource staticWebApp 'Microsoft.Web/staticSites@2023-12-01' = {
-  name: staticWebAppName
-  location: staticWebAppLocation
+// La web se sirve como sitio estático de Storage: Static Web Apps no existe en las
+// regiones que permite Azure for Students (D-20). El sitio estático no se activa
+// desde ARM; se activa con la CLI al publicar (infra/README.md).
+resource webStorage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: webStorageAccountName
+  location: location
+  kind: 'StorageV2'
   sku: {
-    name: 'Free'
-    tier: 'Free'
+    name: 'Standard_LRS'
   }
-  properties: {}
+  properties: {
+    allowBlobPublicAccess: false
+    minimumTlsVersion: 'TLS1_2'
+    supportsHttpsTrafficOnly: true
+  }
 }
 
 resource budget 'Microsoft.Consumption/budgets@2023-11-01' = if (crearPresupuesto) {
@@ -261,4 +267,4 @@ resource budget 'Microsoft.Consumption/budgets@2023-11-01' = if (crearPresupuest
 
 output functionAppPrincipalId string = functionApp.identity.principalId
 output sqlServerNameOut string = sqlServer.name
-output staticWebAppDefaultHostname string = staticWebApp.properties.defaultHostname
+output webEndpoint string = webStorage.properties.primaryEndpoints.web

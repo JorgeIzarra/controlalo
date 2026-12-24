@@ -7,7 +7,7 @@ Define la infraestructura de Controlalo con Bicep. No despliega nada automática
 - Azure SQL Database con la oferta gratuita (`useFreeLimit=true`, `freeLimitExhaustionBehavior=AutoPause`, `minCapacity=0.5`, `autoPauseDelay=15`, `requestedBackupStorageRedundancy=Local`) y administrador de Microsoft Entra.
 - Function App en plan Flex Consumption (`FC1`) con .NET 10 aislado (`dotnet-isolated` 10.0) e identidad administrada asignada por el sistema.
 - Cuenta de almacenamiento para la Function. La tabla del búfer (`bufer`) no se declara aquí: la API la crea sola (D-13).
-- Static Web App en plan gratuito.
+- Cuenta de almacenamiento para la web (sitio estático de Storage). Static Web Apps no existe en las regiones que permite Azure for Students (D-20).
 - Alerta de presupuesto de USD 5 con `Microsoft.Consumption/budgets`, desactivada por defecto (`crearPresupuesto=false`); ver la nota sobre Azure for Students.
 
 La Function recibe los nombres de variables requeridos (`SQL_CONNECTION`, `INGEST_KEY`, `GOOGLE_CLIENT_IDS`, `ALLOWED_GOOGLE_SUBS`, `ALLOWED_ORIGINS`, `MCP_KEY`) como parámetros `@secure()`. Los valores reales se pasan al desplegar; no se guardan en archivos versionados.
@@ -18,8 +18,17 @@ Azure for Students limita las regiones disponibles y puede bloquear algunas por 
 
 1. Inicia sesión: `az login`.
 2. Consulta las regiones disponibles para tu suscripción: `az policy assignment list --disable-scope-strict-match --query "[?name.contains(@, 'sys.regionrestriction')].parameters.listOfAllowedLocations.value | []" -o tsv` (si no hay política, no devolverá nada).
-3. Confirma que la región elegida soporta los recursos del despliegue (Flex Consumption, SQL free offer y Static Web Apps tienen disponibilidad regional distinta). Revisa el portal al crear un recurso de prueba o usa `az functionapp list-flexconsumption-locations -o table` y `az account list-locations -o table`.
-4. Pasa la misma región en `location`. Para Static Web Apps, `staticWebAppLocation` puede ser distinta si la región de la Function no ofrece Static Web Apps Free.
+3. Confirma que la región elegida soporta los recursos del despliegue (Flex Consumption y SQL free offer tienen disponibilidad regional distinta). Revisa el portal al crear un recurso de prueba o usa `az functionapp list-flexconsumption-locations -o table` y `az account list-locations -o table`.
+4. Pasa la región en `location`. En la suscripción de este proyecto se usó `spaincentral` (Chile no tiene Flex Consumption).
+5. Una suscripción nueva no tiene registrados los proveedores. Regístralos una vez (es gratis y no crea recursos):
+
+```powershell
+az provider register --namespace Microsoft.Sql
+az provider register --namespace Microsoft.Web
+az provider register --namespace Microsoft.Storage
+```
+
+Espera a que `az provider show -n Microsoft.Web --query registrationState` diga `Registered`.
 
 No uses una región no permitida por la suscripción: el despliegue falla.
 
@@ -29,7 +38,7 @@ Copia `infra/main.parameters.example.json` a `infra/main.parameters.json` (git y
 
 ```powershell
 az login
-az group create --name rg-controlalo --location centralus
+az group create --name rg-controlalo --location spaincentral
 az deployment group create `
   --resource-group rg-controlalo `
   --template-file infra/main.bicep `
@@ -37,6 +46,26 @@ az deployment group create `
 ```
 
 `INGEST_KEY` y `MCP_KEY` no están en el archivo de ejemplo: `az` los pide al desplegar, así nunca se despliega una clave que está en el repo.
+
+### Publicar la web
+
+El sitio estático no se puede activar desde ARM; se activa una vez con la CLI. Cambia `<cuenta-web>` por `webStorageAccountName`:
+
+```powershell
+az storage blob service-properties update --account-name <cuenta-web> --static-website --index-document index.html --404-document index.html
+```
+
+La app web es de una sola página (`web.output: single`), por eso el documento 404 también es `index.html`. Para publicar, construye con los valores públicos y sube `dist`:
+
+```powershell
+cd app
+$env:EXPO_PUBLIC_API_URL = "https://<nombre-de-la-function>.azurewebsites.net/api"
+$env:EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = "<client-id-web>.apps.googleusercontent.com"
+npx expo export -p web
+az storage blob upload-batch --account-name <cuenta-web> --destination '$web' --source dist --overwrite
+```
+
+La URL de la web es la salida `webEndpoint` del despliegue. Va en `allowedOrigins` (sin la barra final) y en los orígenes de JavaScript autorizados del cliente OAuth web de Google.
 
 ### Roles SQL de la identidad de la Function
 

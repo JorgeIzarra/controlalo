@@ -3,7 +3,7 @@
   "contentVersion": "1.0.0.0",
   "parameters": {
     "location": {
-      "value": "centralus"
+      "value": "spaincentral"
     },
     "sqlServerName": {
       "value": "sql-controlalo-ejemplo"
@@ -26,11 +26,8 @@
     "storageAccountName": {
       "value": "stcontrolaloejemplo"
     },
-    "staticWebAppName": {
-      "value": "swa-controlalo-ejemplo"
-    },
-    "staticWebAppLocation": {
-      "value": "centralus"
+    "webStorageAccountName": {
+      "value": "stcontrolalowebejemplo"
     },
     "budgetName": {
       "value": "controlalo-presupuesto"
@@ -51,7 +48,7 @@
       "value": "000000000000000000000"
     },
     "allowedOrigins": {
-      "value": "https://ejemplo.azurestaticapps.net,http://localhost:8081"
+      "value": "https://stcontrolalowebejemplo.z6.web.core.windows.net,http://localhost:8081"
     }
   }
 }
