@@ -138,6 +138,7 @@ La guía cubre Google Cloud, Azure, el lector, la web, el APK de Android y el co
 - **La app no pide acceso a tu Gmail.** El lector corre dentro de tu propia cuenta de Google y nunca envía ni guarda el cuerpo de los correos.
 - **Ningún secreto va en el código ni en el build.**
 - **Cada push pasa una verificación de filtraciones** sobre todo el historial: gitleaks y una lista privada de patrones.
+- **Sin cookies ni rastreo.** Qué se guarda, dónde y cómo exportarlo o borrarlo: [docs/privacidad.md](docs/privacidad.md). También está en la app, en Ajustes → Privacidad.
 
 <details>
 <summary><b>👩‍💻 Desarrollo</b></summary>

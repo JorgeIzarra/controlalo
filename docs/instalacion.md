@@ -42,7 +42,7 @@ La app y la web inician sesión con Google. La API solo deja entrar a las cuenta
 
 1. En [console.cloud.google.com](https://console.cloud.google.com) crea un proyecto (por ejemplo `Controlalo`) y **selecciónalo** en la barra superior.
 2. Ve a **Google Auth Platform** (o "APIs y servicios" → "Pantalla de consentimiento de OAuth") y pulsa **Comenzar**. Si no aparece, revisa que el proyecto correcto esté seleccionado.
-3. Llena el nombre de la app y tu correo. En **Público** elige **Externo**, y agrega tu cuenta como **usuario de prueba**. La app no pide permisos sensibles, así que no hace falta publicarla.
+3. Llena el nombre de la app y tu correo. En **Público** elige **Externo**, y agrega tu cuenta como **usuario de prueba**. La app no pide permisos sensibles, así que no hace falta publicarla. Si un día la publicas, Google te pedirá la URL de una política de privacidad: usa `https://<tu-web>/privacidad` (ver [privacidad.md](privacidad.md)).
 4. En **Clientes**, crea un cliente de tipo **Aplicación web**. En **Orígenes de JavaScript autorizados** agrega `http://localhost:8081` por ahora; la URL de la web la agregas en el paso 7.
 5. Copia el **ID de cliente**: termina en `.apps.googleusercontent.com`. Es público y va en el build.
 

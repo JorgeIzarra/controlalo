@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Platform, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Button, List, Text } from 'react-native-paper';
@@ -79,6 +80,17 @@ export default function Ajustes() {
           <Exportar />
         </Seccion>
       ) : null}
+
+      <Seccion titulo="Privacidad">
+        <List.Item
+          title="Privacidad y datos"
+          description="Qué se guarda, dónde y cómo exportarlo o borrarlo"
+          accessibilityRole="link"
+          onPress={() => router.push('/privacidad')}
+          left={(p) => <List.Icon {...p} icon="shield-lock-outline" />}
+          right={(p) => <List.Icon {...p} icon="chevron-right" />}
+        />
+      </Seccion>
 
       {categoria !== undefined ? <FormularioCategoria categoria={categoria} alCerrar={() => abrirCategoria(undefined)} /> : null}
       {regla !== undefined ? (

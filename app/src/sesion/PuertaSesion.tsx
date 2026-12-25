@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { router, usePathname } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, View } from 'react-native';
 import { Button, Surface, Text } from 'react-native-paper';
@@ -26,6 +27,8 @@ export function PuertaSesion() {
   const consultas = useQueryClient();
   const cuenta = useRef<string | null>(null);
   const [error, setError] = useState('');
+  // La política de privacidad se lee sin sesión.
+  const publica = usePathname() === '/privacidad';
 
   useEffect(() => {
     void sesion.cargar();
@@ -70,13 +73,14 @@ export function PuertaSesion() {
           </Surface>
         </Modal>
       ) : null}
-      <Modal visible={!config.modoSimulado && !cargando && !token} animationType="fade">
+      <Modal visible={!config.modoSimulado && !cargando && !token && !publica} animationType="fade">
         <Surface style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
           <View style={{ alignItems: 'center', gap: 16 }}>
             <Text variant="headlineMedium">Controlalo</Text>
             <Text variant="bodyLarge">Inicia sesión para ver tus gastos.</Text>
             <BotonGoogle alEntrar={alEntrar} alFallar={alFallar} />
             {error || aviso ? <Text accessibilityRole="alert">{error || aviso}</Text> : null}
+            <Button onPress={() => router.push('/privacidad')}>Privacidad y datos</Button>
           </View>
         </Surface>
       </Modal>
