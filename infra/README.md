@@ -34,7 +34,7 @@ No uses una región no permitida por la suscripción: el despliegue falla.
 
 ## Despliegue (referencia, no ejecutar en T5)
 
-Copia `infra/main.parameters.example.json` a `infra/main.parameters.json` (git ya lo ignora) y cambia **todos** los valores: `sqlAdminObjectId` (el id de tu cuenta de Entra), los nombres y el correo.
+Copia `infra/main.parameters.example.json` a `infra/main.parameters.json` (git ya lo ignora) y cambia **todos** los valores: `sqlAdminObjectId` (el id de tu cuenta de Entra), los nombres y el correo. El ejemplo trae lo que funcionó en este proyecto (D-20): Function en `germanywestcentral` y SQL Basic en `spaincentral` (`sqlGratis=false`, unos USD 5 al mes). Si tu región acepta la oferta gratuita de SQL y servidores nuevos, pon `sqlGratis=true` y `sqlLocation` igual a `location`.
 
 ```powershell
 az login
