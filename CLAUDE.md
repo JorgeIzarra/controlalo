@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Estado actual
 
-El repo tiene el esqueleto (T1): proyectos vacíos que compilan, verificaciones, hooks y CI. La especificación completa de la v1 es `docs/PRD.md` (en español). Lo que la sección "Estructura planificada" describe dentro de cada carpeta lo construyen las tareas T2 a T11. Ante cualquier duda, el PRD manda; cita sus secciones (p. ej. "9.6", "RF-14").
+La v1 está completa (T1–T11) y desplegada en Azure. La especificación es `docs/PRD.md`, y las decisiones están en `docs/decisiones.md` y el estado en `docs/pendientes.md`. Estos tres archivos son **privados**: existen solo en la copia local (git los ignora, con respaldo en `~/.controlalo/docs/`), así que nunca los agregues al repo. Si faltan, pídeselos al usuario. Ante cualquier duda, el PRD manda; cítalo (p. ej. "9.6", "RF-14") en el chat y en los comentarios del código, pero no en los README públicos. La documentación pública es `README.md`, `docs/instalacion.md`, `docs/mcp.md` y los README de cada carpeta.
 
 La interfaz, los nombres del dominio (`Movimientos`, `Reglas`, `PorRevisar`...) y los textos para el usuario están en español. Mantén ese idioma.
 
@@ -19,7 +19,7 @@ Gmail ──(Apps Script, cada 5 min)──► API (Azure Functions, C#) ──�
              Claude (conector MCP, solo lectura) ─► servidor MCP
 ```
 
-Estructura planificada (PRD 9.2):
+Estructura (PRD 9.2):
 
 - `lector/`: Google Apps Script en JS. `lector-bac.js` (parser puro `leerAvisoBac(texto)` → campos o `null`), `envio.js` (lotes, marca y reintento), `principal.js` (disparador, `importarDesde`, `instalar`, `capturarEjemplo`). Pruebas con `node:test`; ejemplos en `lector/fixtures/bac/` (Apéndice A del PRD).
 - `backend/src/Controlalo.Core/`: normalización, clasificación y cálculos del inicio. **Sin dependencias de EF ni de Azure.** Todos los cálculos viven aquí; la app solo los muestra. La API y el MCP lo reutilizan.
@@ -40,7 +40,7 @@ En Git Bash (Windows) o Ubuntu, desde la raíz. Hacen falta .NET SDK 10, Node 22
 - Backend: `dotnet build backend/Controlalo.slnx`; pruebas unitarias `dotnet test backend/Controlalo.slnx --filter "Category!=Integration"`; una sola: `dotnet test backend/Controlalo.slnx --filter "FullyQualifiedName~<Nombre>"`. Las de integración (`Category=Integration`) necesitan SQL Server en Docker.
 - App (dentro de `app/`): `npx tsc --noEmit`, `npx eslint .`, `npx jest`, `npx expo start`; build web `npx expo export -p web`.
 - Filtraciones: `scripts/verificar-filtraciones.sh`; falsas alarmas revisadas en `scripts/filtraciones-permitidas.txt`. Pruebas del verificador: `node --test scripts/filtraciones.test.js`.
-- Todavía sin archivos (planificados): API local con `func start` y `local.settings.json` copiado de `local.settings.example.json` (T4); `az bicep build --file infra/main.bicep`, nunca desplegar (T5).
+- API local: `func start` dentro de `backend/src/Controlalo.Api`, con `local.settings.json` copiado de `local.settings.example.json`. Infra: `az bicep build --file infra/main.bicep`; los despliegues los hace el usuario (`docs/instalacion.md`).
 
 ## Reglas que exigen leer varias partes del PRD
 

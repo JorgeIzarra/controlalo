@@ -1,6 +1,6 @@
 # Lector del BAC
 
-Apps Script que cada 5 minutos lee los avisos del BAC en Gmail y los envía a la API (PRD RF-01 a RF-06).
+Apps Script que cada 5 minutos lee los avisos del BAC en Gmail y los envía a la API.
 
 ## Instalación
 

@@ -1,6 +1,6 @@
 # Conectar Claude a Controlalo (servidor MCP)
 
-Con esto Claude puede responder preguntas como "¿cuánto me queda este mes?" o "¿en qué gasté más que en febrero?". Solo lee: no puede crear, cambiar ni borrar nada (PRD 9.5).
+Con esto Claude puede responder preguntas como "¿cuánto me queda este mes?" o "¿en qué gasté más que en febrero?". Solo lee: no puede crear, cambiar ni borrar nada.
 
 Lo que Claude consulta se envía a Anthropic. Las respuestas nunca incluyen tarjetas, IDs de Gmail, notas ni configuración.
 
