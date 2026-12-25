@@ -43,3 +43,41 @@ Después, para instalar y abrir la development build:
 ```
 npx expo run:android
 ```
+
+## APK de publicación (actualizar la app en el teléfono)
+
+En Windows, la ruta del repo es demasiado larga para el código C++ de React Native. Por eso se compila en un
+worktree aparte con ruta corta, `C:\cl`, que se usa **solo para compilar**. Hace falta una sola vez por máquina:
+
+- `LongPathsEnabled=1` en el registro (PowerShell como administrador):
+  `New-ItemProperty -Path HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force`
+- `ninja` 1.12 o más nuevo en `<Sdk>\cmake\3.22.1\bin\ninja.exe` (el que trae el SDK, 1.10, no admite rutas largas).
+- El worktree: `git worktree add --detach C:/cl main` y, dentro de `C:\cl\app`, `npm ci`.
+
+Para cada versión nueva (en Git Bash):
+
+```bash
+cd /c/cl && git fetch && git checkout --detach origin/main
+cd app && npm ci
+export ANDROID_HOME=C:/Users/<usuario>/AppData/Local/Android/Sdk
+export EXPO_PUBLIC_API_URL=https://<function>.azurewebsites.net        # sin /api: la app lo añade
+export EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=<client-id-web>.apps.googleusercontent.com
+npx expo prebuild -p android --no-install && git checkout package.json  # prebuild toca los scripts
+rm -rf android/app/build/generated/assets/react  # obliga a regenerar el bundle con las variables nuevas
+cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+```
+
+Luego se firma con la clave propia, que vive fuera del repo (`~/.controlalo/`, con un respaldo cifrado), y se instala.
+La SHA-1 de esa clave es la del cliente OAuth Android. Si cambia la clave, hay que registrar la SHA-1 nueva y
+desinstalar la app anterior.
+
+```bash
+B=<Sdk>/build-tools/<versión>
+"$B/apksigner.bat" sign --ks C:/Users/<usuario>/.controlalo/controlalo-release.keystore --ks-key-alias controlalo \
+  --ks-pass file:C:/Users/<usuario>/.controlalo/keystore.pass \
+  --out C:/Users/<usuario>/.controlalo/apk/controlalo.apk C:/cl/app/android/app/build/outputs/apk/release/app-release.apk
+adb install -r C:/Users/<usuario>/.controlalo/apk/controlalo.apk   # -r actualiza y conserva los datos
+```
+
+En Xiaomi hay que activar "Instalar vía USB" en las opciones de desarrollador. Sube `version` en `app.json` antes de
+compilar una versión nueva.
