@@ -74,7 +74,11 @@ $env:EXPO_PUBLIC_API_URL = "https://<nombre-de-la-function>.azurewebsites.net"  
 $env:EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = "<client-id-web>.apps.googleusercontent.com"
 npx expo export -p web
 az storage blob upload-batch --account-name <cuenta-web> --destination '$web' --source dist --overwrite
+# La política de privacidad debe responder 200 (Google la revisa), no el 404 del documento de respaldo:
+az storage blob upload --account-name <cuenta-web> --container-name '$web' --name privacidad --file dist/index.html --content-type text/html --overwrite
 ```
+
+Las demás rutas internas (`/movimientos`, `/ajustes`...) se abren bien, pero el sitio estático las sirve con código 404. Para el navegador da igual; solo `/privacidad` necesita el 200.
 
 La URL de la web es la salida `webEndpoint` del despliegue. Va en `allowedOrigins` (sin la barra final) y en los orígenes de JavaScript autorizados del cliente OAuth web de Google.
 
