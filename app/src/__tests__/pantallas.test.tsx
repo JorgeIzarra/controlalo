@@ -246,6 +246,14 @@ test('la exportación nombra el archivo y solo el CSV lleva la marca BOM', async
       },
     },
   });
+  // El componente libera la URL a los 60 s; ese reloj no debe dejar vivo a Jest al terminar.
+  const relojes: ReturnType<typeof setTimeout>[] = [];
+  const real = global.setTimeout;
+  const espia = jest.spyOn(global, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
+    const id = real(fn, ms);
+    if (ms === 60_000) relojes.push(id);
+    return id;
+  }) as typeof setTimeout);
   (api.exportar as jest.Mock).mockResolvedValue('datos');
   await montar(<Exportar />);
   await pulsar('CSV (solo movimientos)');
@@ -256,4 +264,7 @@ test('la exportación nombra el archivo y solo el CSV lleva la marca BOM', async
   URL.createObjectURL = original.crear;
   URL.revokeObjectURL = original.soltar;
   delete (global as { document?: unknown }).document;
+  expect(relojes).toHaveLength(2);
+  relojes.forEach(clearTimeout);
+  espia.mockRestore();
 });
