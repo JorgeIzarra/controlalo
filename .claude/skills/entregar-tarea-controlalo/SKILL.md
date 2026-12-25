@@ -1,17 +1,19 @@
 ---
 name: entregar-tarea-controlalo
-description: Use when a worker agent is assigned one of the Controlalo PRD tasks (T1–T11) or a fix for one, before writing code and again before reporting the task as done.
+description: Use when a worker agent is assigned a Controlalo task (one of the PRD tasks T1–T11, a fix for one, or a new change with its own spec), before writing code and again before reporting the task as done.
 ---
 
 # Entregar una tarea de Controlalo
 
+> El PRD (`docs/PRD.md`), `docs/decisiones.md` y `docs/pendientes.md` son privados: solo existen en la copia local del dueño del repo (git los ignora). Si no los tienes, pídele al coordinador las secciones que necesitas; no los recrees ni los agregues al repo.
+
 ## Principio
 
-Una tarea está terminada solo si su evidencia del PRD (sección 13.2) existe, `scripts/check.sh` está en verde y el diff toca solo tus rutas. Si no se cumplen las tres, la tarea no está terminada.
+Una tarea está terminada solo si su evidencia (la del PRD, sección 13.2, o la que pide la spec) existe, `scripts/check.sh` está en verde y el diff toca solo tus rutas. Si no se cumplen las tres, la tarea no está terminada.
 
 ## Antes de escribir código
 
-1. Lee `CLAUDE.md` y, en el PRD (`docs/PRD.md` o `PRD.md`), las secciones que cita tu tarea.
+1. Lee `CLAUDE.md`, tu spec y, en el PRD, las secciones que cita tu tarea.
 2. Anota tus **rutas permitidas** (las de la tarea). Si necesitas tocar otra, pregúntalo al coordinador con `ask` y espera la respuesta.
 3. Si la tarea tiene un punto **Verificar** o una prueba técnica (T2, T5, T6, T11), resuélvelo primero y repórtalo con `ask` cuando la tarea lo pida.
 4. Escribe primero las pruebas de la lógica nueva, con datos **inventados**.
@@ -19,7 +21,7 @@ Una tarea está terminada solo si su evidencia del PRD (sección 13.2) existe, `
 ## Commits
 
 - Trabaja en tu worktree, en la rama que te dieron. **No hagas `push`** ni abras PR: eso lo hace el coordinador.
-- Mensajes en español, en modo imperativo, con el formato `T<n>: <qué>`.
+- Mensajes en español, con el formato `T<n>: <qué>` para una tarea del PRD, o `<Área>: <qué>` (`App:`, `API:`, `Docs:`, `Infra:`...) para lo demás.
 - **Sin atribución:** ni `Co-Authored-By`, ni "Generated with", ni menciones a agentes o herramientas, en commits, código o documentos.
 - Usa la identidad de git del repo, sin cambiarla. Comprueba que `git log -1 --format=%ae` termine en `@users.noreply.github.com`.
 

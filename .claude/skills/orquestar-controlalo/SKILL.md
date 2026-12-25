@@ -7,13 +7,16 @@ description: Use when coordinating Controlalo PRD tasks with Orca workers - star
 
 **REQUIRED SUB-SKILL:** Use orchestration (Orca) for the commands themselves. Este documento fija el **qué** y el **quién** de este proyecto.
 
+> El PRD (`docs/PRD.md`), `docs/decisiones.md` y `docs/pendientes.md` son privados: solo existen en la copia local del dueño del repo (git los ignora). Si no los tienes, pídele al coordinador las secciones que necesitas; no los recrees ni los agregues al repo.
+
+La v1 (T1–T11) está terminada y desplegada. Los cambios nuevos siguen el mismo ciclo, con una spec propia en lugar de una tarea del PRD.
+
 ## Roles
 
 | Rol | Agente Orca | Tareas |
 |---|---|---|
 | Líder (tú) | Opus | Specs, push, PR, merge, `docs/decisiones.md` |
 | Programador C# y app | `claude --model claude-sonnet-5-6` | T1, T3, T4, T6, T7, T8, T11 |
-| Programador acotado | `opencode --model opencode/deepseek-v4.1-flash-free` | Tareas pequeñas y bien acotadas, en prueba (D-14) |
 | Revisor | `claude --model claude-opus-5-6`, un worker nuevo por PR | Nunca el autor de la tarea |
 
 Como máximo **3 agentes a la vez** (contando revisores): el equipo del usuario se calienta. Oleadas del PRD (13.2): T1 → T2, T3, T5, T6 → T4, T7 → T8, T11 → T9 → T10.
@@ -21,8 +24,8 @@ Como máximo **3 agentes a la vez** (contando revisores): el equipo del usuario 
 ## Spec de un worker
 
 Cada spec es autocontenida e incluye:
-1. La tarea: `T<n>` y la sección del PRD que hay que leer.
-2. Las rutas que puede editar y la rama `t<n>-<nombre>`. Crea antes el worktree con `orca worktree create --repo path:<repo> --name t<n>-<nombre> --branch t<n>-<nombre> --base-branch main --no-parent` y arranca el worker con `--worktree path:<ruta>`. Así la rama no lleva tu usuario como prefijo, y además OpenCode solo acepta `--model` en un worktree que ya existe.
+1. La tarea: `T<n>` y la sección del PRD que hay que leer (cópiala en la spec: el worker puede no tener el PRD), o el cambio nuevo descrito por completo.
+2. Las rutas que puede editar y la rama `t<n>-<nombre>` (o `<area>-<nombre>` fuera del PRD). Crea antes el worktree con `orca worktree create --repo path:<repo> --name t<n>-<nombre> --branch t<n>-<nombre> --base-branch main --no-parent` y arranca el worker con `--worktree path:<ruta>`. Así la rama no lleva tu usuario como prefijo.
 3. "Carga y sigue `.claude/skills/entregar-tarea-controlalo/SKILL.md`". Si el agente no carga skills, que lea ese archivo directamente.
 4. La evidencia del PRD que demuestra que terminó.
 5. "Sin atribución en commits, código ni documentos; no hagas push".
@@ -45,7 +48,7 @@ Cada spec es autocontenida e incluye:
 
 - T7: maquetas de Inicio y Movimientos (puerta de diseño, PRD 11).
 - T11: la elección entre A y B se registra; si el resultado es dudoso, se pregunta.
-- T9 y T10: pasos en la nube del usuario. Ningún agente despliega ni crea recursos.
+- Cualquier paso en la nube: despliega el usuario. Ningún agente despliega, crea ni borra recursos, y ningún cambio con costo nuevo se hace sin su aprobación.
 - Cualquier cosa que contradiga el PRD.
 
 ## Formato de `docs/decisiones.md`

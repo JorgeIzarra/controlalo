@@ -5,13 +5,15 @@ description: Use when reviewing a Controlalo pull request or task branch before 
 
 # Revisar un PR de Controlalo
 
+> El PRD (`docs/PRD.md`), `docs/decisiones.md` y `docs/pendientes.md` son privados: solo existen en la copia local del dueño del repo (git los ignora). Si no los tienes, pídele al coordinador las secciones que necesitas; no los recrees ni los agregues al repo.
+
 ## Principio
 
 Revisas contra el **PRD**, no contra tu gusto. El veredicto es binario: `APROBADO` o `CAMBIOS`. Un solo hallazgo bloqueante significa `CAMBIOS`. No editas el código: solo informas.
 
 ## Cómo
 
-1. Lee la tarea en el PRD (13.2) y las secciones que cita. Lee también `CLAUDE.md`.
+1. Lee la tarea en el PRD (13.2) o la spec del cambio, y las secciones que cita. Lee también `CLAUDE.md`.
 2. `git diff main...<rama>` completo, más el código conectado (quién llama a lo que cambió).
 3. Ejecuta `scripts/check.sh` en la rama. No basta con fiarte del reporte del autor.
 4. Recorre la lista de abajo. Cada hallazgo lleva archivo:línea, qué falla, qué sección del PRD incumple y cómo se arregla.
@@ -20,9 +22,9 @@ Revisas contra el **PRD**, no contra tu gusto. El veredicto es binario: `APROBAD
 
 | | Qué comprobar |
 |---|---|
-| ⛔ | El diff toca solo las rutas de la tarea (13.2 "Edita") |
-| ⛔ | La evidencia del PRD para la tarea existe y `check.sh` está en verde |
-| ⛔ | No hay datos reales: correos, nombres, tarjetas o montos reales. Los ejemplos son inventados. No se lee la lista privada |
+| ⛔ | El diff toca solo las rutas de la tarea (13.2 "Edita", o las de la spec) |
+| ⛔ | La evidencia de la tarea existe y `check.sh` está en verde |
+| ⛔ | No hay datos reales: correos, nombres, tarjetas o montos reales. Los ejemplos y las capturas son inventados (capturas solo en modo simulado). No se lee la lista privada, y no se versionan los documentos privados de `docs/` |
 | ⛔ | No hay atribución: `git log main..<rama> --format='%ae%n%B'` sin `Co-Authored-By` ni "Generated with", y correos `noreply` |
 | ⛔ | Ningún secreto en el código, en Bicep, en archivos de parámetros ni en el build de la app |
 | ⛔ | `/ingest/*` no abre conexión a SQL (9.6), y hay una prueba que lo demuestra |
