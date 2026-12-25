@@ -1,2 +1,3 @@
 # Falsas alarmas ya revisadas: "<archivo> <hash de la línea>", una por línea.
 # El hash lo imprime scripts/verificar-filtraciones.sh. Nunca escribas el valor hallado.
+LICENSE 96ae629926b7a87f939426b3c22056d1ac0a721626e69777ee874af1beb9228a
