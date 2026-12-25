@@ -25,7 +25,7 @@ Revisas contra el **PRD**, no contra tu gusto. El veredicto es binario: `APROBAD
 | ⛔ | El diff toca solo las rutas de la tarea (13.2 "Edita", o las de la spec) |
 | ⛔ | La evidencia de la tarea existe y `check.sh` está en verde |
 | ⛔ | No hay datos reales: correos, nombres, tarjetas o montos reales. Los ejemplos y las capturas son inventados (capturas solo en modo simulado). No se lee la lista privada, y no se versionan los documentos privados de `docs/` |
-| ⛔ | No hay atribución: `git log main..<rama> --format='%ae%n%B'` sin `Co-Authored-By` ni "Generated with", y correos `noreply` |
+| ⛔ | Identidad: `git log main..<rama> --format='%ae%n%ce%n%B'` con correos `noreply`, el pie `Co-Authored-By: Claude <noreply@anthropic.com>` y sin "Generated with" |
 | ⛔ | Ningún secreto en el código, en Bicep, en archivos de parámetros ni en el build de la app |
 | ⛔ | `/ingest/*` no abre conexión a SQL (9.6), y hay una prueba que lo demuestra |
 | ⛔ | Autenticación (10.1–10.5): las pruebas de 10.4 que tocan a la tarea existen; cada credencial abre solo lo suyo; la clave se compara en tiempo constante |

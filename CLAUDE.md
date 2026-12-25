@@ -65,6 +65,6 @@ Skills del proyecto (`.claude/skills/`): `orquestar-controlalo` (líder), `entre
 
 - Cada tarea (T1–T11) edita **solo** sus rutas asignadas; cualquier otro cambio se pide al coordinador.
 - Los workers solo hacen commits en su rama. El `push`, los PR y el merge (local, `--ff-only`) los hace el coordinador, y solo tras la aprobación del revisor y con `check.sh` en verde. Nadie despliega en Azure ni crea recursos en la nube.
-- Commits con la identidad `noreply` de GitHub del usuario y **sin atribución** (`Co-Authored-By`, "Generated with"), ni en commits ni en PR. `.claude/settings.json` la desactiva para Claude Code.
+- Commits con la identidad `noreply` de GitHub del usuario. Desde 2026-12-25 el usuario quiere dar crédito a Claude: cada commit lleva el pie `Co-Authored-By: Claude <noreply@anthropic.com>` (lo pone `.claude/settings.json`; a mano si el commit se hace por Bash). Nada de "Generated with" (el hook `commit-msg` lo rechaza). Los créditos del proyecto están en el README.
 - Puerta de diseño: antes de programar pantallas, entregar maquetas de Inicio y Movimientos (móvil y web) y esperar la aprobación.
 - Al terminar: reportar qué se entregó, la salida de `scripts/check.sh` y las dudas abiertas.

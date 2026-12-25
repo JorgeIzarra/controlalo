@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Rechaza mensajes con atribución a herramientas. Ignora comentarios y el diff de "commit -v".
-if sed '/^# -* >8 -*/,$d' "$1" | grep -v '^#' | grep -qiE 'Co-Authored-By|Generated with'; then
-    echo "commit-msg: el mensaje no puede llevar atribución a herramientas ni coautoría." >&2
+# Rechaza los pies de página publicitarios ("Generated with"). La coautoría de Claude sí se permite.
+# Ignora comentarios y el diff de "commit -v".
+if sed '/^# -* >8 -*/,$d' "$1" | grep -v '^#' | grep -qiE 'Generated with'; then
+    echo "commit-msg: sin pies de página \"Generated with\"; para dar crédito usa Co-Authored-By: Claude <noreply@anthropic.com>." >&2
     exit 1
 fi

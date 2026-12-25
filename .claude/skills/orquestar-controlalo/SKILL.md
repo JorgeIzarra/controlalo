@@ -28,12 +28,12 @@ Cada spec es autocontenida e incluye:
 2. Las rutas que puede editar y la rama `t<n>-<nombre>` (o `<area>-<nombre>` fuera del PRD). Crea antes el worktree con `orca worktree create --repo path:<repo> --name t<n>-<nombre> --branch t<n>-<nombre> --base-branch main --no-parent` y arranca el worker con `--worktree path:<ruta>`. Así la rama no lleva tu usuario como prefijo.
 3. "Carga y sigue `.claude/skills/entregar-tarea-controlalo/SKILL.md`". Si el agente no carga skills, que lea ese archivo directamente.
 4. La evidencia del PRD que demuestra que terminó.
-5. "Sin atribución en commits, código ni documentos; no hagas push".
+5. "Commits con el pie `Co-Authored-By: Claude <noreply@anthropic.com>`, sin 'Generated with'; no hagas push".
 
 ## Ciclo de cada tarea
 
 1. El worker termina (`worker_done`) → lee su reporte.
-2. Rebase de la rama sobre `main`, `git push -u origin <rama>` y `gh pr create` (cuerpo sin atribución).
+2. Rebase de la rama sobre `main`, `git push -u origin <rama>` y `gh pr create`.
 3. Lanza un revisor con la skill `revisar-pr-controlalo`, la rama y la tarea.
 4. **Puerta de merge**: se fusiona solo si se cumple **todo**:
    - el veredicto del revisor es `APROBADO`;

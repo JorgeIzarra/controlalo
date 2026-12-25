@@ -166,6 +166,10 @@ La verificación de filtraciones también busca en una lista privada de patrones
 
 </details>
 
+## 🤝 Créditos
+
+Controlalo lo diseñé y lo dirigí yo, y lo construí junto con **[Claude](https://claude.com/claude-code)** (Anthropic) en Claude Code: el código, las pruebas, la infraestructura y esta documentación salieron de ese trabajo en equipo. Varios agentes programaron y revisaron cada tarea por separado, y yo aprobé cada diseño, cada gasto y cada cambio antes de fusionarlo.
+
 ## 📄 Licencia
 
 [MIT](LICENSE): úsalo, cópialo y adáptalo a tu banco.

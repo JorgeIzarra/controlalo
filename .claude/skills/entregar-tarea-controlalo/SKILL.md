@@ -22,7 +22,7 @@ Una tarea está terminada solo si su evidencia (la del PRD, sección 13.2, o la 
 
 - Trabaja en tu worktree, en la rama que te dieron. **No hagas `push`** ni abras PR: eso lo hace el coordinador.
 - Mensajes en español, con el formato `T<n>: <qué>` para una tarea del PRD, o `<Área>: <qué>` (`App:`, `API:`, `Docs:`, `Infra:`...) para lo demás.
-- **Sin atribución:** ni `Co-Authored-By`, ni "Generated with", ni menciones a agentes o herramientas, en commits, código o documentos.
+- **Coautoría:** cada commit termina con el pie `Co-Authored-By: Claude <noreply@anthropic.com>`. Nada de "Generated with" ni menciones a agentes o herramientas en el código o los documentos.
 - Usa la identidad de git del repo, sin cambiarla. Comprueba que `git log -1 --format=%ae` termine en `@users.noreply.github.com`.
 
 ## Antes de reportar
