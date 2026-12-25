@@ -12,6 +12,9 @@ jest.mock('../sesion/google', () => ({ BotonGoogle: () => null }));
 jest.mock('../sesion', () => ({ sesion: { cargar: jest.fn(async () => {}), vigilar: jest.fn() } }));
 jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => () => null);
 
+// El primer render con la caché fría pasa de los 5 s por defecto (como en pantallas.test).
+jest.setTimeout(30_000);
+
 async function inicioVisible(r: string) {
   mockRuta = r;
   let p!: ReactTestRenderer;
