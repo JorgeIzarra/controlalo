@@ -24,6 +24,7 @@ El conector se guarda en tu cuenta: al agregarlo en la web también aparece en C
 1. En [claude.ai](https://claude.ai), abre la configuración de conectores y elige agregar un conector personalizado.
 2. Nombre: `Controlalo`. URL: la del paso 3 de arriba.
 3. En la autenticación por cabecera, según lo que muestre tu pantalla:
+   - Si el método de inicio de sesión es **Clave de API** (Claude lo detecta solo), pega solo la clave y en **Enviar como** elige `Authorization: Bearer`. No agregues encabezados adicionales. Así se probó el 2026-12-24 en una cuenta Pro.
    - Si aparece **Send as**, elige `Authorization: Bearer` y pega solo la clave.
    - Si aparece **Request headers**, agrega la cabecera `Authorization` con el valor `Bearer <clave>` (con la palabra `Bearer` y el espacio).
 4. Guarda y, en una conversación, activa el conector. Prueba con "¿cuánto me queda por gastar este mes?".
