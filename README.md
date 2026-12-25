@@ -8,6 +8,7 @@
   <img alt="Expo" src="https://img.shields.io/badge/Expo-React%20Native-000020?style=flat-square&logo=expo&logoColor=white">
   <img alt="Azure Functions" src="https://img.shields.io/badge/Azure-Functions-0078D4?style=flat-square&logo=microsoftazure&logoColor=white">
   <img alt="MCP" src="https://img.shields.io/badge/Claude-conector%20MCP-D97757?style=flat-square&logo=anthropic&logoColor=white">
+  <img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-green?style=flat-square">
 </p>
 
 <p align="center">
@@ -164,5 +165,9 @@ Las pruebas de integración (`Category=Integration`) necesitan SQL Server 2022 y
 La verificación de filtraciones también busca en una lista privada de patrones (`~/.controlalo/patrones.txt`), como las terminaciones de tus tarjetas. Créala a partir de [`docs/patrones.example.txt`](docs/patrones.example.txt).
 
 </details>
+
+## 📄 Licencia
+
+[MIT](LICENSE): úsalo, cópialo y adáptalo a tu banco.
 
 <p align="center"><sub>Hecho en Panamá 🇵🇦 para dejar de adivinar a fin de mes.</sub></p>
