@@ -32,3 +32,8 @@ coverage/
 *.key
 *.pem
 *.tsbuildinfo
+
+# Documentos privados del proceso de construcción (se conservan en local)
+/docs/PRD.md
+/docs/decisiones.md
+/docs/pendientes.md
